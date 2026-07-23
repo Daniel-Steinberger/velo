@@ -20,6 +20,23 @@ export interface EmailDraft {
   attachments?: EmailAttachment[];
 }
 
+/**
+ * Build the In-Reply-To / References values for a reply to `original`,
+ * per RFC 5322 §3.6.4. Both must be the original message's real Message-ID
+ * header, never an internal app id, or other mail clients (and our own
+ * threading algorithm) won't be able to link the reply to its conversation.
+ */
+export function buildReplyHeaders(original: {
+  message_id_header: string | null;
+  references_header: string | null;
+}): { inReplyTo?: string; references?: string } {
+  if (!original.message_id_header) return {};
+  const references = [original.references_header, original.message_id_header]
+    .filter((v): v is string => !!v)
+    .join(" ");
+  return { inReplyTo: original.message_id_header, references };
+}
+
 function base64UrlEncode(str: string): string {
   const bytes = new TextEncoder().encode(str);
   let binary = "";

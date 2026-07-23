@@ -2,6 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { MessageItem } from "./MessageItem";
 import { ActionBar } from "./ActionBar";
 import { getMessagesForThread, type DbMessage } from "@/services/db/messages";
+import { buildReplyHeaders } from "@/utils/emailBuilder";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
 import { useThreadStore, type Thread } from "@/stores/threadStore";
@@ -134,6 +135,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
   const handleReply = useCallback(() => {
     if (!lastMessage) return;
     const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { inReplyTo, references } = buildReplyHeaders(lastMessage);
     openComposer({
       mode: "reply",
       to: replyTo ? [replyTo] : [],
@@ -141,6 +143,8 @@ export function ThreadView({ thread }: ThreadViewProps) {
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
       inReplyToMessageId: lastMessage.id,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   }, [lastMessage, openComposer]);
 
@@ -156,6 +160,7 @@ export function ThreadView({ thread }: ThreadViewProps) {
     if (lastMessage.cc_addresses) {
       lastMessage.cc_addresses.split(",").forEach((a) => ccList.push(a.trim()));
     }
+    const { inReplyTo, references } = buildReplyHeaders(lastMessage);
     openComposer({
       mode: "replyAll",
       to: Array.from(allRecipients),
@@ -164,6 +169,8 @@ export function ThreadView({ thread }: ThreadViewProps) {
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
       inReplyToMessageId: lastMessage.id,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   }, [lastMessage, openComposer]);
 
@@ -316,6 +323,8 @@ export function ThreadView({ thread }: ThreadViewProps) {
       date: msg.date,
       bodyHtml: msg.body_html,
       bodyText: msg.body_text,
+      messageIdHeader: msg.message_id_header,
+      referencesHeader: msg.references_header,
     });
   }, [openMenu]);
 

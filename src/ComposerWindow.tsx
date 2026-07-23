@@ -66,6 +66,8 @@ export default function ComposerWindow() {
         const subject = params.get("subject") ?? "";
         const threadId = params.get("threadId") ?? null;
         const inReplyToMessageId = params.get("inReplyToMessageId") ?? null;
+        const inReplyToRfcMessageId = params.get("inReplyToRfcMessageId") ?? null;
+        const referencesHeader = params.get("referencesHeader") ?? null;
         const draftId = params.get("draftId") ?? null;
         const fromEmail = params.get("fromEmail");
 
@@ -90,6 +92,8 @@ export default function ComposerWindow() {
           bodyHtml,
           threadId,
           inReplyToMessageId,
+          inReplyToRfcMessageId,
+          referencesHeader,
           draftId,
         });
 

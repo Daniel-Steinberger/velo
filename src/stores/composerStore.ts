@@ -22,6 +22,14 @@ export interface ComposerState {
   bodyHtml: string;
   threadId: string | null;
   inReplyToMessageId: string | null;
+  // RFC 5322 values for the actual outgoing email headers. These must be the
+  // replied-to message's real Message-ID (and reference chain), never the
+  // app's internal local message id (inReplyToMessageId above), which is
+  // only used for local bookkeeping (e.g. scheduled-send lookups). Sending
+  // the local id as In-Reply-To breaks threading for every mail client,
+  // including our own (see threadBuilder.ts).
+  inReplyToRfcMessageId: string | null;
+  referencesHeader: string | null;
   showCcBcc: boolean;
   draftId: string | null;
   undoSendTimer: ReturnType<typeof setTimeout> | null;
@@ -43,6 +51,8 @@ export interface ComposerState {
     bodyHtml?: string;
     threadId?: string | null;
     inReplyToMessageId?: string | null;
+    inReplyToRfcMessageId?: string | null;
+    referencesHeader?: string | null;
     draftId?: string | null;
   }) => void;
   closeComposer: () => void;
@@ -76,6 +86,8 @@ export const useComposerStore = create<ComposerState>((set) => ({
   bodyHtml: "",
   threadId: null,
   inReplyToMessageId: null,
+  inReplyToRfcMessageId: null,
+  referencesHeader: null,
   showCcBcc: false,
   draftId: null,
   undoSendTimer: null,
@@ -99,6 +111,8 @@ export const useComposerStore = create<ComposerState>((set) => ({
       bodyHtml: opts?.bodyHtml ?? "",
       threadId: opts?.threadId ?? null,
       inReplyToMessageId: opts?.inReplyToMessageId ?? null,
+      inReplyToRfcMessageId: opts?.inReplyToRfcMessageId ?? null,
+      referencesHeader: opts?.referencesHeader ?? null,
       showCcBcc: (opts?.cc?.length ?? 0) > 0 || (opts?.bcc?.length ?? 0) > 0,
       draftId: opts?.draftId ?? null,
       viewMode: "modal",
@@ -120,6 +134,8 @@ export const useComposerStore = create<ComposerState>((set) => ({
       bodyHtml: "",
       threadId: null,
       inReplyToMessageId: null,
+      inReplyToRfcMessageId: null,
+      referencesHeader: null,
       showCcBcc: false,
       draftId: null,
       viewMode: "modal",

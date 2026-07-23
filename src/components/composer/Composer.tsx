@@ -250,7 +250,8 @@ export function Composer() {
       bcc: state.bcc.length > 0 ? state.bcc : undefined,
       subject: state.subject,
       htmlBody: html,
-      inReplyTo: state.inReplyToMessageId ?? undefined,
+      inReplyTo: state.inReplyToRfcMessageId ?? undefined,
+      references: state.referencesHeader ?? undefined,
       threadId: state.threadId ?? undefined,
       attachments: state.attachments.length > 0
         ? state.attachments.map((a) => ({
@@ -383,6 +384,10 @@ export function Composer() {
       if (state.subject) params.set("subject", state.subject);
       if (state.threadId) params.set("threadId", state.threadId);
       if (state.inReplyToMessageId) params.set("inReplyToMessageId", state.inReplyToMessageId);
+      if (state.inReplyToRfcMessageId) {
+        params.set("inReplyToRfcMessageId", state.inReplyToRfcMessageId);
+      }
+      if (state.referencesHeader) params.set("referencesHeader", state.referencesHeader);
       if (state.draftId) params.set("draftId", state.draftId);
       if (state.fromEmail) params.set("fromEmail", state.fromEmail);
       // Encode body as base64 to safely pass HTML

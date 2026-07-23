@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildRawEmail } from "./emailBuilder";
+import { buildRawEmail, buildReplyHeaders } from "./emailBuilder";
 
 describe("emailBuilder", () => {
   it("builds a basic email", () => {
@@ -135,6 +135,41 @@ describe("emailBuilder", () => {
     expect(decoded).toContain('filename="a.txt"');
     expect(decoded).toContain('filename="b.pdf"');
     expect(decoded).toContain("application/pdf");
+  });
+
+  it("uses the original message's RFC Message-ID, not a local app id", () => {
+    // Regression test: In-Reply-To/References must never contain the app's
+    // internal local message id (e.g. "imap-...-INBOX-123"), only the real
+    // Message-ID header of the message being replied to. Otherwise neither
+    // other mail clients nor our own threadBuilder can link the reply back
+    // to its conversation.
+    const headers = buildReplyHeaders({
+      message_id_header: "<original@dvs.ag>",
+      references_header: "<earlier@dvs.ag>",
+    });
+
+    expect(headers.inReplyTo).toBe("<original@dvs.ag>");
+    expect(headers.references).toBe("<earlier@dvs.ag> <original@dvs.ag>");
+  });
+
+  it("buildReplyHeaders falls back to just the Message-ID when there's no prior references chain", () => {
+    const headers = buildReplyHeaders({
+      message_id_header: "<original@dvs.ag>",
+      references_header: null,
+    });
+
+    expect(headers.inReplyTo).toBe("<original@dvs.ag>");
+    expect(headers.references).toBe("<original@dvs.ag>");
+  });
+
+  it("buildReplyHeaders returns nothing when the original has no Message-ID", () => {
+    const headers = buildReplyHeaders({
+      message_id_header: null,
+      references_header: null,
+    });
+
+    expect(headers.inReplyTo).toBeUndefined();
+    expect(headers.references).toBeUndefined();
   });
 
   it("keeps multipart/alternative when no attachments", () => {

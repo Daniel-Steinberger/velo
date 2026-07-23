@@ -11,6 +11,7 @@ import { deleteThread as deleteThreadFromDb, pinThread as pinThreadDb, unpinThre
 import { deleteDraftsForThread } from "@/services/gmail/draftDeletion";
 import { getGmailClient } from "@/services/gmail/tokenManager";
 import { getMessagesForThread } from "@/services/db/messages";
+import { buildReplyHeaders } from "@/utils/emailBuilder";
 import { snoozeThread } from "@/services/snooze/snoozeManager";
 import { getEnabledQuickStepsForAccount, type DbQuickStep } from "@/services/db/quickSteps";
 import { executeQuickStep } from "@/services/quickSteps/executor";
@@ -246,6 +247,7 @@ function ThreadMenu({
     const lastMessage = messages[messages.length - 1];
     if (!lastMessage) return;
     const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { inReplyTo, references } = buildReplyHeaders(lastMessage);
     openComposer({
       mode: "reply",
       to: replyTo ? [replyTo] : [],
@@ -253,6 +255,8 @@ function ThreadMenu({
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
       inReplyToMessageId: lastMessage.id,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   };
 
@@ -270,6 +274,7 @@ function ThreadMenu({
     if (lastMessage.cc_addresses) {
       lastMessage.cc_addresses.split(",").forEach((a) => ccList.push(a.trim()));
     }
+    const { inReplyTo, references } = buildReplyHeaders(lastMessage);
     openComposer({
       mode: "replyAll",
       to: Array.from(allRecipients),
@@ -278,6 +283,8 @@ function ThreadMenu({
       bodyHtml: buildQuote(lastMessage),
       threadId: lastMessage.thread_id,
       inReplyToMessageId: lastMessage.id,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   };
 
@@ -619,11 +626,17 @@ function MessageMenu({
   const date = data["date"] as string | number;
   const bodyHtml = data["bodyHtml"] as string | null;
   const bodyText = data["bodyText"] as string | null;
+  const messageIdHeader = data["messageIdHeader"] as string | null;
+  const referencesHeader = data["referencesHeader"] as string | null;
 
   const msg = { from_name: fromName, from_address: fromAddress, date, body_html: bodyHtml, body_text: bodyText, subject, to_addresses: toAddresses };
 
   const handleReply = () => {
     const replyAddr = replyTo ?? fromAddress;
+    const { inReplyTo, references } = buildReplyHeaders({
+      message_id_header: messageIdHeader,
+      references_header: referencesHeader,
+    });
     openComposer({
       mode: "reply",
       to: replyAddr ? [replyAddr] : [],
@@ -631,6 +644,8 @@ function MessageMenu({
       bodyHtml: buildQuote(msg),
       threadId,
       inReplyToMessageId: messageId,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   };
 
@@ -645,6 +660,10 @@ function MessageMenu({
     if (ccAddresses) {
       ccAddresses.split(",").forEach((a) => ccList.push(a.trim()));
     }
+    const { inReplyTo, references } = buildReplyHeaders({
+      message_id_header: messageIdHeader,
+      references_header: referencesHeader,
+    });
     openComposer({
       mode: "replyAll",
       to: Array.from(allRecipients),
@@ -653,6 +672,8 @@ function MessageMenu({
       bodyHtml: buildQuote(msg),
       threadId,
       inReplyToMessageId: messageId,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   };
 

@@ -4,6 +4,7 @@ import { isAiAvailable } from "@/services/ai/providerManager";
 import { generateSmartReplies } from "@/services/ai/aiService";
 import { deleteAiCache } from "@/services/db/aiCache";
 import { useComposerStore } from "@/stores/composerStore";
+import { buildReplyHeaders } from "@/utils/emailBuilder";
 import type { DbMessage } from "@/services/db/messages";
 
 interface SmartReplySuggestionsProps {
@@ -67,6 +68,7 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
     if (!lastMessage) return;
 
     const replyTo = lastMessage.reply_to ?? lastMessage.from_address;
+    const { inReplyTo, references } = buildReplyHeaders(lastMessage);
     openComposer({
       mode: "reply",
       to: replyTo ? [replyTo] : [],
@@ -74,6 +76,8 @@ export function SmartReplySuggestions({ threadId, accountId, messages, noReply }
       bodyHtml: `<p>${replyText}</p>`,
       threadId: lastMessage.thread_id,
       inReplyToMessageId: lastMessage.id,
+      inReplyToRfcMessageId: inReplyTo ?? null,
+      referencesHeader: references ?? null,
     });
   }, [messages, openComposer]);
 
