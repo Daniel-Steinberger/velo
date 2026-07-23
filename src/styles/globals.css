@@ -430,3 +430,25 @@ body {
     display: none;
   }
 }
+
+/*
+ * WebKitGTK (the Linux Tauri webview) ignores author background-color and
+ * border on <select> unless -webkit-appearance is reset. It renders the
+ * GTK theme's native (light) combobox chrome instead, while still applying
+ * our dark-mode text color, producing near-invisible light-on-light text.
+ * Reset appearance and draw our own chevron so <select> looks the same as
+ * every other themed control across the app.
+ */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2378716c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 12px;
+  padding-right: 2rem !important;
+}
+
+.dark select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7l5 5 5-5'/%3E%3C/svg%3E");
+}
