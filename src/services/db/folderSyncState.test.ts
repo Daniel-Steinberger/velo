@@ -15,6 +15,7 @@ vi.mock("./connection", () => ({
     select: (...args: unknown[]) => mockSelect(...args),
   })),
   selectFirstBy: vi.fn(),
+  serializeWrite: (fn: () => Promise<unknown>) => fn(),
 }));
 
 import { selectFirstBy } from "./connection";

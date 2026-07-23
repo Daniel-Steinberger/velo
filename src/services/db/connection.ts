@@ -4,7 +4,15 @@ let db: Database | null = null;
 
 export async function getDb(): Promise<Database> {
   if (!db) {
-    db = await Database.load("sqlite:velo.db");
+    const instance = await Database.load("sqlite:velo.db");
+    // Without WAL, readers block writers and vice versa; without a generous
+    // busy_timeout, concurrent writers fail immediately with "database is
+    // locked" once sqlx's default 5s busy_timeout elapses. Both bite hard
+    // during the initial sync, which upserts many messages/threads/labels
+    // in quick succession across several folders.
+    await instance.execute("PRAGMA journal_mode = WAL", []);
+    await instance.execute("PRAGMA busy_timeout = 30000", []);
+    db = instance;
   }
   return db;
 }
@@ -38,47 +46,57 @@ export function buildDynamicUpdate(
 }
 
 /**
- * Simple async mutex to prevent concurrent SQLite transactions.
+ * Simple async mutex to prevent concurrent SQLite writes.
  * SQLite only supports one writer at a time; overlapping BEGIN/COMMIT/ROLLBACK
  * on the same connection causes "cannot start a transaction within a transaction"
- * or "database is locked" errors.
+ * errors, and overlapping single-statement writes (plain INSERT/UPDATE/DELETE
+ * outside of an explicit transaction) race for SQLite's writer lock and fail
+ * with "database is locked" once busy_timeout elapses. Both call shapes queue
+ * on this same mutex so they never run concurrently against each other.
  */
-let txQueue: Promise<void> = Promise.resolve();
+let writeQueue: Promise<void> = Promise.resolve();
 
-export async function withTransaction(fn: (db: Database) => Promise<void>): Promise<void> {
-  // Queue this transaction behind any currently-running one.
-  // This serialises all transactions without blocking non-transactional reads.
-  const prev = txQueue;
+export function serializeWrite<T>(fn: () => Promise<T>): Promise<T> {
+  // Queue this write behind any currently-running one.
+  // This serialises all writes without blocking non-transactional reads.
+  const prev = writeQueue;
   let resolve!: () => void;
-  txQueue = new Promise<void>((r) => {
+  writeQueue = new Promise<void>((r) => {
     resolve = r;
   });
 
-  try {
-    await prev; // wait for previous transaction to finish
-  } catch {
-    // previous transaction errored — that's fine, we can still proceed
-  }
+  return prev
+    .catch(() => {
+      // previous write errored, that's fine, we can still proceed
+    })
+    .then(fn)
+    .finally(() => {
+      resolve(); // always unblock the next queued write
+    });
+}
 
-  const database = await getDb();
-  try {
-    await database.execute("BEGIN TRANSACTION", []);
-    try {
-      await fn(database);
-      await database.execute("COMMIT", []);
-    } catch (err) {
-      // SQLite may auto-rollback on certain errors — guard against
-      // "cannot rollback - no transaction is active"
-      try {
-        await database.execute("ROLLBACK", []);
-      } catch {
-        // ROLLBACK failed (already rolled back) — safe to ignore
-      }
-      throw err;
-    }
-  } finally {
-    resolve(); // always unblock the next queued transaction
-  }
+export async function withTransaction(fn: (db: Database) => Promise<void>): Promise<void> {
+  // NOTE: this does NOT issue real SQL BEGIN/COMMIT anymore. tauri-plugin-sql's
+  // execute() acquires a connection from the underlying sqlx pool fresh on
+  // every call (see DbPool::execute in tauri-plugin-sql, which calls
+  // `pool.execute(query)`, not a pinned connection or `pool.begin()`).
+  // With more than one pooled connection (sqlx's default is 10), "BEGIN
+  // TRANSACTION" and the later "COMMIT" can land on two *different* physical
+  // SQLite connections. The BEGIN'd connection then never sees its matching
+  // COMMIT, so its transaction (and SQLite's single writer lock) stays
+  // open forever, and every later write anywhere in the app fails with
+  // "database is locked" once busy_timeout elapses. That was happening even
+  // with the write-queue serialization below in place, since serialization
+  // doesn't fix connections that are never released.
+  // So this only provides the JS-level serialization (no two callers'
+  // statements interleave), not SQL-level atomicity. Callers that need
+  // all-or-nothing semantics across multiple statements cannot get that
+  // from tauri-plugin-sql without a lower-level API this plugin doesn't
+  // expose.
+  return serializeWrite(async () => {
+    const database = await getDb();
+    await fn(database);
+  });
 }
 
 /**

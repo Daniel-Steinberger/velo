@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 
 // Mock Database before importing module under test
 const mockExecute = vi.fn();
@@ -14,93 +14,68 @@ vi.mock("@tauri-apps/plugin-sql", () => ({
 // Use dynamic import so mocks are in place
 const { withTransaction, getDb } = await import("./connection");
 
+// getDb() runs its one-time WAL/busy_timeout PRAGMA setup on first call and
+// caches the connection afterwards. Warm it up here so the PRAGMA calls
+// don't pollute the exact call-order assertions in the tests below.
+beforeAll(async () => {
+  mockExecute.mockResolvedValue(undefined);
+  await getDb();
+});
+
 describe("withTransaction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockExecute.mockResolvedValue(undefined);
   });
 
-  it("executes BEGIN, callback, COMMIT in order", async () => {
-    const callOrder: string[] = [];
-    mockExecute.mockImplementation(async (sql: string) => {
-      callOrder.push(sql);
+  // withTransaction no longer issues SQL BEGIN/COMMIT/ROLLBACK: tauri-plugin-sql's
+  // execute() acquires a connection from the underlying pool fresh on every
+  // call, so separate BEGIN/COMMIT execute() calls can land on two different
+  // physical SQLite connections, so the BEGIN'd one then never sees its COMMIT
+  // and holds SQLite's writer lock forever, breaking every later write with
+  // "database is locked". It now only serialises callbacks via the write queue.
+
+  it("runs the callback with the db instance", async () => {
+    const db = await getDb();
+    let received: unknown;
+
+    await withTransaction(async (d) => {
+      received = d;
     });
 
-    await withTransaction(async () => {
-      callOrder.push("callback");
-    });
-
-    expect(callOrder).toEqual(["BEGIN TRANSACTION", "callback", "COMMIT"]);
+    expect(received).toBe(db);
   });
 
-  it("rolls back on callback error", async () => {
-    const callOrder: string[] = [];
-    mockExecute.mockImplementation(async (sql: string) => {
-      callOrder.push(sql);
-    });
-
+  it("propagates callback errors", async () => {
     await expect(
       withTransaction(async () => {
         throw new Error("callback failed");
       }),
     ).rejects.toThrow("callback failed");
-
-    expect(callOrder).toEqual(["BEGIN TRANSACTION", "ROLLBACK"]);
-  });
-
-  it("handles ROLLBACK failure gracefully (SQLite auto-rollback)", async () => {
-    mockExecute.mockImplementation(async (sql: string) => {
-      if (sql === "ROLLBACK") {
-        throw new Error("cannot rollback - no transaction is active");
-      }
-    });
-
-    // Should still throw the original error, not the ROLLBACK error
-    await expect(
-      withTransaction(async () => {
-        throw new Error("original error");
-      }),
-    ).rejects.toThrow("original error");
   });
 
   it("serialises concurrent transactions via mutex", async () => {
     const executionLog: string[] = [];
 
-    mockExecute.mockImplementation(async (sql: string) => {
-      executionLog.push(sql);
-    });
-
     // Launch two transactions concurrently
     const tx1 = withTransaction(async () => {
-      executionLog.push("tx1-work");
+      executionLog.push("tx1-start");
       // Simulate async work
       await new Promise((r) => setTimeout(r, 10));
       executionLog.push("tx1-done");
     });
 
     const tx2 = withTransaction(async () => {
-      executionLog.push("tx2-work");
+      executionLog.push("tx2-start");
     });
 
     await Promise.all([tx1, tx2]);
 
-    // tx1 should fully complete (BEGIN, work, done, COMMIT) before tx2 starts
-    const tx1BeginIdx = executionLog.indexOf("BEGIN TRANSACTION");
-    const tx1CommitIdx = executionLog.indexOf("COMMIT");
-    const tx2BeginIdx = executionLog.lastIndexOf("BEGIN TRANSACTION");
-
-    expect(tx1BeginIdx).toBeLessThan(tx1CommitIdx);
-    expect(tx1CommitIdx).toBeLessThan(tx2BeginIdx);
+    // tx1 should fully complete before tx2 starts
+    expect(executionLog).toEqual(["tx1-start", "tx1-done", "tx2-start"]);
   });
 
   it("unblocks next transaction even if current one fails", async () => {
-    mockExecute.mockImplementation(async (sql: string) => {
-      if (sql === "ROLLBACK") {
-        // Simulate auto-rollback already happened
-        throw new Error("cannot rollback - no transaction is active");
-      }
-    });
-
     // First transaction fails
     const tx1 = withTransaction(async () => {
       throw new Error("tx1 failed");
