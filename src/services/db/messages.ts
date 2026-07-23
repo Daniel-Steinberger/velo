@@ -42,6 +42,37 @@ export async function getMessagesForThread(
   );
 }
 
+/**
+ * Look up which existing thread (if any) each of the given RFC Message-IDs
+ * already belongs to. Used to merge newly-threaded messages into a
+ * pre-existing conversation from an earlier sync session. buildThreads()
+ * only sees the messages passed to it in one call, so without this lookup
+ * a reply fetched in a later sync (e.g. the real Sent-folder copy arriving
+ * after the local send placeholder) gets a brand new, disconnected thread.
+ */
+export async function getThreadIdsByMessageIdHeaders(
+  accountId: string,
+  messageIdHeaders: string[],
+): Promise<Map<string, string>> {
+  const result = new Map<string, string>();
+  if (messageIdHeaders.length === 0) return result;
+
+  const db = await getDb();
+  // SQLite variable limit is 999; process in chunks
+  for (let i = 0; i < messageIdHeaders.length; i += 500) {
+    const chunk = messageIdHeaders.slice(i, i + 500);
+    const placeholders = chunk.map((_, idx) => `$${idx + 2}`).join(", ");
+    const rows = await db.select<{ message_id_header: string; thread_id: string }[]>(
+      `SELECT message_id_header, thread_id FROM messages WHERE account_id = $1 AND message_id_header IN (${placeholders})`,
+      [accountId, ...chunk],
+    );
+    for (const row of rows) {
+      result.set(row.message_id_header, row.thread_id);
+    }
+  }
+  return result;
+}
+
 export async function upsertMessage(msg: {
   id: string;
   accountId: string;

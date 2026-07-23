@@ -40,6 +40,7 @@ vi.mock("./folderMapper", () => ({
 vi.mock("../db/messages", () => ({
   upsertMessage: vi.fn(),
   updateMessageThreadIds: vi.fn(),
+  getThreadIdsByMessageIdHeaders: vi.fn(() => Promise.resolve(new Map())),
 }));
 vi.mock("../db/threads", () => ({
   upsertThread: vi.fn(),

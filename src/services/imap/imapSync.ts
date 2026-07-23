@@ -16,7 +16,7 @@ import {
 } from "./folderMapper";
 import type { ParsedMessage, ParsedAttachment } from "../gmail/messageParser";
 import type { SyncResult } from "../email/types";
-import { upsertMessage, updateMessageThreadIds } from "../db/messages";
+import { upsertMessage, updateMessageThreadIds, getThreadIdsByMessageIdHeaders } from "../db/messages";
 import { upsertThread, setThreadLabels, deleteThread } from "../db/threads";
 import { upsertAttachment } from "../db/attachments";
 import { getAccount, updateAccountSyncState } from "../db/accounts";
@@ -27,6 +27,7 @@ import {
 } from "../db/folderSyncState";
 import {
   buildThreads,
+  parseReferences,
   type ThreadableMessage,
   type ThreadGroup,
 } from "../threading/threadBuilder";
@@ -195,6 +196,68 @@ export function imapMessageToParsedMessage(
   };
 
   return { parsed, threadable };
+}
+
+// ---------------------------------------------------------------------------
+// Cross-session thread reconciliation
+// ---------------------------------------------------------------------------
+
+/**
+ * buildThreads() only sees the messages passed to it in a single call, so it
+ * can't know about conversations already stored from an earlier sync. A
+ * reply's local "optimistic send" placeholder and the real IMAP Sent-folder
+ * copy of that same reply, for example, are usually threaded in two
+ * different sync passes, and buildThreads() would give the later one a brand
+ * new, disconnected thread id even though it correctly references the same
+ * conversation.
+ *
+ * This looks up each new thread group's referenced Message-IDs (its own,
+ * plus every message's References/In-Reply-To chain) against messages
+ * already stored in the DB, and if any of them belong to an existing
+ * thread, remaps the whole group onto that thread id instead of the
+ * freshly-generated one. Mutates `threadGroups` in place.
+ */
+async function reconcileThreadIdsWithExisting(
+  accountId: string,
+  threadGroups: ThreadGroup[],
+  threadableByLocalId: Map<string, ThreadableMessage>,
+): Promise<void> {
+  const candidateIds = new Set<string>();
+  for (const group of threadGroups) {
+    for (const localId of group.messageIds) {
+      const msg = threadableByLocalId.get(localId);
+      if (!msg) continue;
+      candidateIds.add(msg.messageId);
+      for (const ref of parseReferences(msg.references)) candidateIds.add(ref);
+      if (msg.inReplyTo) {
+        for (const ref of parseReferences(msg.inReplyTo)) candidateIds.add(ref);
+      }
+    }
+  }
+  if (candidateIds.size === 0) return;
+
+  const existingThreadIds = await getThreadIdsByMessageIdHeaders(accountId, [...candidateIds]);
+  if (existingThreadIds.size === 0) return;
+
+  for (const group of threadGroups) {
+    // Check messages oldest-first so the earliest known link wins if a
+    // group somehow straddles more than one pre-existing thread.
+    const messages = group.messageIds
+      .map((id) => threadableByLocalId.get(id))
+      .filter((m): m is ThreadableMessage => m !== undefined)
+      .sort((a, b) => a.date - b.date);
+
+    for (const msg of messages) {
+      const refs = [msg.messageId, ...parseReferences(msg.references)];
+      if (msg.inReplyTo) refs.push(...parseReferences(msg.inReplyTo));
+
+      const existing = refs.map((r) => existingThreadIds.get(r)).find((t) => t !== undefined);
+      if (existing) {
+        group.threadId = existing;
+        break;
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -689,6 +752,11 @@ export async function imapInitialSync(
   // ---------------------------------------------------------------------------
   onProgress?.({ phase: "threading", current: 0, total: allThreadable.length });
   const threadGroups = buildThreads(allThreadable);
+  await reconcileThreadIdsWithExisting(
+    accountId,
+    threadGroups,
+    new Map(allThreadable.map((m) => [m.id, m])),
+  );
   console.log(
     `[imapSync] Threading: ${allThreadable.length} messages → ${threadGroups.length} thread groups`,
   );
@@ -1068,6 +1136,11 @@ export async function imapDeltaSync(accountId: string, daysBack = 365): Promise<
 
   // Thread the new messages
   const threadGroups = buildThreads(allThreadable);
+  await reconcileThreadIdsWithExisting(
+    accountId,
+    threadGroups,
+    new Map(allThreadable.map((m) => [m.id, m])),
+  );
 
   // Store in DB
   const storedMessages = await storeThreadsAndMessages(
