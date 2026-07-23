@@ -1,3 +1,4 @@
+import type Database from "@tauri-apps/plugin-sql";
 import type { ImapConfig, ImapMessage, DeltaCheckRequest, DeltaCheckResult } from "./tauriCommands";
 import {
   imapListFolders,
@@ -16,8 +17,13 @@ import {
 } from "./folderMapper";
 import type { ParsedMessage, ParsedAttachment } from "../gmail/messageParser";
 import type { SyncResult } from "../email/types";
-import { upsertMessage, updateMessageThreadIds, getThreadIdsByMessageIdHeaders } from "../db/messages";
-import { upsertThread, setThreadLabels, deleteThread } from "../db/threads";
+import {
+  upsertMessage,
+  updateMessageThreadIds,
+  getThreadIdsByMessageIdHeaders,
+  getMessagesForThread,
+} from "../db/messages";
+import { upsertThread, setThreadLabels, deleteThread, getThreadById } from "../db/threads";
 import { upsertAttachment } from "../db/attachments";
 import { getAccount, updateAccountSyncState } from "../db/accounts";
 import { withTransaction } from "../db/connection";
@@ -260,6 +266,48 @@ async function reconcileThreadIdsWithExisting(
   }
 }
 
+/**
+ * Recompute a thread's aggregate fields (message_count, subject, snippet,
+ * last_message_at, is_read, is_starred) from every message actually stored
+ * under that thread id, and re-upsert it.
+ *
+ * The initial upsertThread() call for a batch only knows about the messages
+ * in that one batch. If reconcileThreadIdsWithExisting() merges the batch
+ * into a thread that already had other messages from an earlier sync
+ * session, that initial call would overwrite message_count etc. with just
+ * the batch's (smaller) numbers. Call this afterwards, once the batch's
+ * messages are actually in the DB, to correct it.
+ */
+async function fixupThreadAggregates(
+  accountId: string,
+  threadId: string,
+  db: Database,
+  batchHasAttachments: boolean,
+): Promise<void> {
+  const allMessages = await getMessagesForThread(accountId, threadId);
+  if (allMessages.length === 0) return;
+
+  const first = allMessages[0]!;
+  const last = allMessages[allMessages.length - 1]!;
+  const existingThread = await getThreadById(accountId, threadId);
+
+  await upsertThread(
+    {
+      id: threadId,
+      accountId,
+      subject: first.subject,
+      snippet: last.snippet,
+      lastMessageAt: last.date,
+      messageCount: allMessages.length,
+      isRead: allMessages.every((m) => m.is_read === 1),
+      isStarred: allMessages.some((m) => m.is_starred === 1),
+      isImportant: false,
+      hasAttachments: batchHasAttachments || !!existingThread?.has_attachments,
+    },
+    db,
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Thread storage
 // ---------------------------------------------------------------------------
@@ -401,6 +449,8 @@ async function storeThreadsAndMessages(
 
           storedMessages.push(parsed);
         }
+
+        await fixupThreadAggregates(accountId, group.threadId, db, hasAttachments);
       }
     });
   }
@@ -831,6 +881,8 @@ export async function imapInitialSync(
         // Batch-update thread IDs for all messages in this thread
         const messageIds = messages.map((m) => m.id);
         await updateMessageThreadIds(accountId, messageIds, group.threadId, db);
+
+        await fixupThreadAggregates(accountId, group.threadId, db, hasAttachments);
       }
     });
 

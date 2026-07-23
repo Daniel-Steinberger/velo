@@ -41,11 +41,13 @@ vi.mock("../db/messages", () => ({
   upsertMessage: vi.fn(),
   updateMessageThreadIds: vi.fn(),
   getThreadIdsByMessageIdHeaders: vi.fn(() => Promise.resolve(new Map())),
+  getMessagesForThread: vi.fn(() => Promise.resolve([])),
 }));
 vi.mock("../db/threads", () => ({
   upsertThread: vi.fn(),
   setThreadLabels: vi.fn(),
   deleteThread: vi.fn(),
+  getThreadById: vi.fn(() => Promise.resolve(undefined)),
 }));
 vi.mock("../db/attachments", () => ({
   upsertAttachment: vi.fn(),
@@ -76,7 +78,7 @@ import {
 import { imapListFolders, imapSearchFolder, imapFetchMessages } from "./tauriCommands";
 import { getAccount } from "../db/accounts";
 import { withTransaction } from "../db/connection";
-import { upsertMessage, updateMessageThreadIds } from "../db/messages";
+import { upsertMessage, updateMessageThreadIds, getMessagesForThread } from "../db/messages";
 import { upsertThread, deleteThread } from "../db/threads";
 import { upsertAttachment } from "../db/attachments";
 import { getPendingOpsForResource } from "../db/pendingOperations";
@@ -745,5 +747,58 @@ describe("imapInitialSync — placeholder cleanup", () => {
     // Threading should merge the two messages into one thread,
     // so at least one placeholder thread (the one not chosen as thread ID) should be deleted
     expect(mockDeleteThread).toHaveBeenCalled();
+  });
+});
+
+describe("imapInitialSync: thread aggregate fixup", () => {
+  const mockGetAccount = vi.mocked(getAccount);
+  const mockImapListFolders = vi.mocked(imapListFolders);
+  const mockImapSearchFolder = vi.mocked(imapSearchFolder);
+  const mockImapFetchMessages = vi.mocked(imapFetchMessages);
+  const mockUpsertThread = vi.mocked(upsertThread);
+  const mockGetMessagesForThread = vi.mocked(getMessagesForThread);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    mockGetAccount.mockResolvedValue(createMockImapAccount({ id: "acc-1" }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("recomputes message_count from all stored messages, not just this batch", async () => {
+    const msg = createMockImapMessage({
+      uid: 1,
+      message_id: "<new@test>",
+      subject: "Re: Existing thread",
+      date: Math.floor(Date.now() / 1000),
+    });
+
+    const mockFolder = createMockImapFolder({ path: "INBOX", raw_path: "INBOX", exists: 1 });
+    mockImapListFolders.mockResolvedValue([mockFolder]);
+    mockImapSearchFolder.mockResolvedValue({
+      uids: [1],
+      folder_status: createMockImapFolderStatus({ exists: 1 }),
+    });
+    mockImapFetchMessages.mockResolvedValue(createMockImapFetchResult([msg]));
+
+    // Simulate a thread that already had 3 messages from an earlier sync
+    // session, only one of which is part of this batch.
+    const existingMessages = [
+      { id: "old-1", subject: "Existing thread", snippet: "s1", date: 1, is_read: 1, is_starred: 0 },
+      { id: "old-2", subject: "Re: Existing thread", snippet: "s2", date: 2, is_read: 1, is_starred: 0 },
+      { id: "new-1", subject: "Re: Existing thread", snippet: "s3", date: 3, is_read: 0, is_starred: 1 },
+    ];
+    mockGetMessagesForThread.mockResolvedValue(existingMessages as never);
+
+    await imapInitialSync("acc-1");
+
+    const calls = mockUpsertThread.mock.calls.map((call) => call[0]);
+    const fixupCall = calls.find((c) => c.messageCount === 3);
+    expect(fixupCall).toBeDefined();
+    expect(fixupCall?.isStarred).toBe(true);
+    expect(fixupCall?.isRead).toBe(false);
   });
 });
