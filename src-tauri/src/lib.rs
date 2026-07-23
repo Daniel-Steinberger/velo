@@ -124,6 +124,16 @@ pub fn run() {
                     tauri_plugin_log::Builder::default()
                         .level(level)
                         .level_for("sqlx::query", log::LevelFilter::Warn)
+                        .targets([
+                            // Full log level, written to the app's log directory.
+                            tauri_plugin_log::Target::new(
+                                tauri_plugin_log::TargetKind::LogDir { file_name: None },
+                            ),
+                            // Console: warnings and errors only, to keep the
+                            // terminal readable when running `velo` directly.
+                            tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stdout)
+                                .filter(|metadata| metadata.level() <= log::Level::Warn),
+                        ])
                         .build(),
                 )?;
             }
