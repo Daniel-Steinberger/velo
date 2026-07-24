@@ -26,9 +26,25 @@ async function performCheck(): Promise<void> {
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 
+/**
+ * Background variant of performCheck. An unreachable or release-less update
+ * endpoint is not an application error, so it is logged as a warning instead
+ * of bubbling up to the checker, which would log it as an error every four
+ * hours forever. Self-built and forked binaries have no release JSON at all.
+ * The manual check in settings keeps throwing, so the user still gets told
+ * when a check they asked for did not work.
+ */
+async function performBackgroundCheck(): Promise<void> {
+  try {
+    await performCheck();
+  } catch (err) {
+    console.warn("[update-checker] could not reach the update endpoint:", err);
+  }
+}
+
 export function startUpdateChecker(): void {
   if (checker) return;
-  checker = createBackgroundChecker("update-checker", performCheck, FOUR_HOURS);
+  checker = createBackgroundChecker("update-checker", performBackgroundCheck, FOUR_HOURS);
   checker.start();
 }
 

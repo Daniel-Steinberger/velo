@@ -310,9 +310,11 @@ export default function App() {
         // Initialize Gmail clients for existing accounts
         await initializeClients();
 
-        // Fetch send-as aliases for each active email account (skip CalDAV-only)
+        // Fetch send-as aliases for each active Gmail account. Send-as aliases
+        // are a Gmail API feature, so IMAP and CalDAV accounts have none and
+        // asking for a Gmail client for them only produces errors.
         const activeIds = mapped.filter((a) => a.isActive).map((a) => a.id);
-        const emailAccountIds = mapped.filter((a) => a.isActive && a.provider !== "caldav").map((a) => a.id);
+        const emailAccountIds = mapped.filter((a) => a.isActive && a.provider === "gmail_api").map((a) => a.id);
         for (const accountId of emailAccountIds) {
           try {
             const client = await getGmailClient(accountId);
@@ -511,8 +513,8 @@ export default function App() {
       // timer so it doesn't queue behind delta syncs for existing accounts.
       syncAccount(newest.id);
 
-      // Fetch send-as aliases in the background (non-blocking, skip CalDAV-only accounts)
-      if (newest.provider !== "caldav") {
+      // Fetch send-as aliases in the background (non-blocking, Gmail only)
+      if (newest.provider === "gmail_api") {
         getGmailClient(newest.id)
           .then((client) => fetchSendAsAliases(client, newest.id))
           .catch((err) => console.warn(`Failed to fetch send-as aliases for new account:`, err));

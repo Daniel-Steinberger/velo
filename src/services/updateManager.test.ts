@@ -17,6 +17,8 @@ import {
   installUpdate,
   getAvailableUpdate,
   setUpdateCallback,
+  startUpdateChecker,
+  stopUpdateChecker,
   _resetForTesting,
 } from "./updateManager";
 
@@ -91,5 +93,26 @@ describe("updateManager", () => {
 
     _resetForTesting();
     expect(getAvailableUpdate()).toBeNull();
+  });
+
+  it("propagates check failures to the manual check so the UI can report them", async () => {
+    mockCheck.mockRejectedValue(new Error("no release json"));
+    await expect(checkForUpdateNow()).rejects.toThrow("no release json");
+  });
+
+  it("logs a warning instead of an error when the background check cannot reach the endpoint", async () => {
+    mockCheck.mockRejectedValue(new Error("no release json"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    startUpdateChecker();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    stopUpdateChecker();
+
+    expect(warn.mock.calls[0]?.[0]).toContain("[update-checker]");
+    expect(error).not.toHaveBeenCalled();
+
+    warn.mockRestore();
+    error.mockRestore();
   });
 });

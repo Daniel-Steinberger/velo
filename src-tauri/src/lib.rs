@@ -124,6 +124,13 @@ pub fn run() {
                     tauri_plugin_log::Builder::default()
                         .level(level)
                         .level_for("sqlx::query", log::LevelFilter::Warn)
+                        // The plugin defaults to a 40 KB log file and keeps only
+                        // the current one, so a single sync of a mailbox with
+                        // many folders already overwrites everything that came
+                        // before it. Keep enough history to actually diagnose
+                        // what happened on earlier runs.
+                        .max_file_size(5_000_000)
+                        .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepSome(5))
                         .build(),
                 )?;
             }
