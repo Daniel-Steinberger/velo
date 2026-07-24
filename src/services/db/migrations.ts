@@ -775,6 +775,14 @@ const MIGRATIONS = [
     description: "Accept self-signed certificates for IMAP/SMTP",
     sql: `ALTER TABLE accounts ADD COLUMN accept_invalid_certs INTEGER DEFAULT 0;`,
   },
+  {
+    version: 24,
+    description: "Add composite index for cross-session thread reconciliation",
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_messages_account_message_id
+        ON messages(account_id, message_id_header);
+    `,
+  },
 ];
 
 /**

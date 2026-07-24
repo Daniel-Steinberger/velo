@@ -58,6 +58,10 @@ export async function getThreadIdsByMessageIdHeaders(
   if (messageIdHeaders.length === 0) return result;
 
   const db = await getDb();
+  // Relies on idx_messages_account_message_id (migration 24). Without that
+  // composite index SQLite picks an index whose leading column is account_id
+  // (e.g. idx_messages_imap_uid) and then row-checks every message of the
+  // account, which took ~2.7s per delta sync batch on a 9k message mailbox.
   // SQLite variable limit is 999; process in chunks
   for (let i = 0; i < messageIdHeaders.length; i += 500) {
     const chunk = messageIdHeaders.slice(i, i + 500);
