@@ -430,3 +430,75 @@ body {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Account avatar sync indicator
+   Shown instead of the bottom status bar when the sync indicator setting is
+   set to "avatar": a ring around the account avatar that spins while syncing
+   and flashes once when a sync finishes.
+   --------------------------------------------------------------------------- */
+
+.sync-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  pointer-events: none;
+}
+
+.sync-ring-spinning {
+  border-top-color: var(--color-accent);
+  border-right-color: var(--color-accent);
+  animation: spin 900ms linear infinite;
+}
+
+.sync-ring-success {
+  border-color: var(--color-success);
+  animation: syncFlash 1400ms ease-out forwards;
+}
+
+.sync-ring-error {
+  border-color: var(--color-danger);
+  animation: syncFlash 1400ms ease-out forwards;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes syncFlash {
+  0% {
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* With reduced motion the ring must still be visible, just not moving. */
+.reduce-motion .sync-ring-spinning {
+  animation: none;
+  border-color: var(--color-accent);
+  opacity: 0.7;
+}
+
+.reduce-motion .sync-ring-success,
+.reduce-motion .sync-ring-error {
+  animation: none;
+  opacity: 1;
+}
+
+/* Same treatment when reduced motion comes from the OS rather than settings.
+   The global rule above already kills the animation with !important, so only
+   the static appearance needs fixing up here. */
+@media (prefers-reduced-motion: reduce) {
+  .sync-ring-spinning {
+    border-color: var(--color-accent);
+    opacity: 0.7;
+  }
+}

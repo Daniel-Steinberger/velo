@@ -18,6 +18,8 @@ describe("uiStore", () => {
       fontScale: "default",
       colorTheme: "indigo",
       inboxViewMode: "unified",
+      syncIndicatorMode: "statusbar",
+      accountSyncStatus: {},
     });
   });
 
@@ -210,6 +212,43 @@ describe("uiStore", () => {
     useUIStore.getState().setReduceMotion(false);
     expect(setSetting).toHaveBeenCalledWith("reduce_motion", "false");
     expect(useUIStore.getState().reduceMotion).toBe(false);
+  });
+
+  it("syncIndicatorMode should default to statusbar, preserving the old behaviour", () => {
+    expect(useUIStore.getState().syncIndicatorMode).toBe("statusbar");
+  });
+
+  it("setSyncIndicatorMode should persist to DB and update state", () => {
+    useUIStore.getState().setSyncIndicatorMode("avatar");
+    expect(setSetting).toHaveBeenCalledWith("sync_indicator_mode", "avatar");
+    expect(useUIStore.getState().syncIndicatorMode).toBe("avatar");
+  });
+
+  it("restoreSyncIndicatorMode should not write the setting back", () => {
+    useUIStore.getState().restoreSyncIndicatorMode("avatar");
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(useUIStore.getState().syncIndicatorMode).toBe("avatar");
+  });
+
+  it("setAccountSyncStatus tracks accounts independently", () => {
+    useUIStore.getState().setAccountSyncStatus("acc-1", "syncing");
+    useUIStore.getState().setAccountSyncStatus("acc-2", "error");
+    expect(useUIStore.getState().accountSyncStatus).toEqual({
+      "acc-1": "syncing",
+      "acc-2": "error",
+    });
+  });
+
+  it("setAccountSyncStatus with null clears only that account", () => {
+    useUIStore.getState().setAccountSyncStatus("acc-1", "success");
+    useUIStore.getState().setAccountSyncStatus("acc-2", "syncing");
+    useUIStore.getState().setAccountSyncStatus("acc-1", null);
+    expect(useUIStore.getState().accountSyncStatus).toEqual({ "acc-2": "syncing" });
+  });
+
+  it("setAccountSyncStatus does not persist per-account state to the DB", () => {
+    useUIStore.getState().setAccountSyncStatus("acc-1", "syncing");
+    expect(setSetting).not.toHaveBeenCalled();
   });
 
 });

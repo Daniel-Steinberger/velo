@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import { useAccountStore, type Account } from "@/stores/accountStore";
 import { ChevronDown, Check, Plus, UserPlus, Calendar } from "lucide-react";
 import { useClickOutside } from "@/hooks/useClickOutside";
+import { useUIStore } from "@/stores/uiStore";
 
 interface AccountSwitcherProps {
   collapsed: boolean;
@@ -143,6 +144,10 @@ export function AccountSwitcher({
 /** The main avatar shown in the trigger — slightly larger */
 function ActiveAvatar({ account }: { account: Account | undefined }) {
   const [imgError, setImgError] = useState(false);
+  const syncIndicatorMode = useUIStore((s) => s.syncIndicatorMode);
+  const syncStatus = useUIStore((s) =>
+    account ? s.accountSyncStatus[account.id] : undefined,
+  );
 
   if (!account) return null;
 
@@ -151,18 +156,47 @@ function ActiveAvatar({ account }: { account: Account | undefined }) {
   ).toUpperCase();
   const showImg = account.avatarUrl && !imgError;
 
+  // The ring replaces the status bar, so it only appears in that mode.
+  const ringClass =
+    syncIndicatorMode !== "avatar" || !syncStatus
+      ? null
+      : syncStatus === "syncing"
+        ? "sync-ring sync-ring-spinning"
+        : syncStatus === "success"
+          ? "sync-ring sync-ring-success"
+          : "sync-ring sync-ring-error";
+
+  const ringLabel =
+    syncStatus === "syncing"
+      ? "Syncing"
+      : syncStatus === "success"
+        ? "Sync complete"
+        : syncStatus === "error"
+          ? "Sync failed"
+          : undefined;
+
   return (
-    <div className="w-8 h-8 rounded-full bg-accent/15 text-accent flex items-center justify-center shrink-0 text-sm font-semibold overflow-hidden">
-      {showImg ? (
-        <img
-          key={account.avatarUrl}
-          src={account.avatarUrl!}
-          alt={account.email}
-          className="w-full h-full object-cover"
-          onError={() => setImgError(true)}
+    <div className="relative shrink-0">
+      <div className="w-8 h-8 rounded-full bg-accent/15 text-accent flex items-center justify-center text-sm font-semibold overflow-hidden">
+        {showImg ? (
+          <img
+            key={account.avatarUrl}
+            src={account.avatarUrl!}
+            alt={account.email}
+            className="w-full h-full object-cover"
+            onError={() => setImgError(true)}
+          />
+        ) : (
+          initial
+        )}
+      </div>
+      {ringClass && (
+        <span
+          className={ringClass}
+          data-testid="sync-ring"
+          role="status"
+          aria-label={ringLabel}
         />
-      ) : (
-        initial
       )}
     </div>
   );

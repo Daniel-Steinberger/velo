@@ -1172,6 +1172,21 @@ export const HELP_CATEGORIES: HelpCategory[] = [
         ],
         relatedSettingsTab: "general",
       },
+      {
+        id: "sync-indicator",
+        icon: RefreshCw,
+        title: "Sync indicator",
+        summary: "Show sync progress in the status bar or on the avatar.",
+        description:
+          "Choose how the app tells you it is checking for mail. \"Status bar\" is the default and shows progress messages along the bottom of the window. \"Ring around account avatar\" is quieter: a ring spins around your account avatar in the sidebar while syncing, then flashes green once when the sync finishes. Sync errors always appear in the status bar regardless of the setting, because the message text is what tells you what went wrong.",
+        tips: [
+          { text: "Set this in Settings > General > Appearance." },
+          { text: "The ring flashes green after a successful sync, red after a failed one." },
+          { text: "Errors stay in the status bar in both modes." },
+          { text: "With \"Reduce motion\" enabled the ring stays still instead of spinning." },
+        ],
+        relatedSettingsTab: "general",
+      },
     ],
   },
   {

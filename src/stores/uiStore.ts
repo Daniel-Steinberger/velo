@@ -10,6 +10,10 @@ export type DefaultReplyMode = "reply" | "replyAll";
 export type MarkAsReadBehavior = "instant" | "2s" | "manual";
 export type FontScale = "small" | "default" | "large" | "xlarge";
 export type InboxViewMode = "unified" | "split";
+/** Where sync progress is shown: the bottom status bar, or a ring around the account avatar. */
+export type SyncIndicatorMode = "statusbar" | "avatar";
+/** Per-account sync state driving the avatar indicator. */
+export type AccountSyncStatus = "syncing" | "success" | "error";
 
 export interface SidebarNavItem {
   id: string;
@@ -30,6 +34,8 @@ interface UIState {
   colorTheme: ColorThemeId;
   sendAndArchive: boolean;
   inboxViewMode: InboxViewMode;
+  syncIndicatorMode: SyncIndicatorMode;
+  accountSyncStatus: Record<string, AccountSyncStatus>;
   taskSidebarVisible: boolean;
   sidebarNavConfig: SidebarNavItem[] | null;
   reduceMotion: boolean;
@@ -51,6 +57,9 @@ interface UIState {
   setColorTheme: (theme: ColorThemeId) => void;
   setSendAndArchive: (enabled: boolean) => void;
   setInboxViewMode: (mode: InboxViewMode) => void;
+  setSyncIndicatorMode: (mode: SyncIndicatorMode) => void;
+  restoreSyncIndicatorMode: (mode: SyncIndicatorMode) => void;
+  setAccountSyncStatus: (accountId: string, status: AccountSyncStatus | null) => void;
   toggleTaskSidebar: () => void;
   setTaskSidebarVisible: (visible: boolean) => void;
   setSidebarNavConfig: (config: SidebarNavItem[]) => void;
@@ -75,6 +84,8 @@ export const useUIStore = create<UIState>((set) => ({
   colorTheme: "indigo",
   sendAndArchive: false,
   inboxViewMode: "unified",
+  syncIndicatorMode: "statusbar",
+  accountSyncStatus: {},
   taskSidebarVisible: false,
   sidebarNavConfig: null,
   reduceMotion: false,
@@ -137,6 +148,22 @@ export const useUIStore = create<UIState>((set) => ({
     setSetting("inbox_view_mode", inboxViewMode).catch(() => {});
     set({ inboxViewMode });
   },
+  setSyncIndicatorMode: (syncIndicatorMode) => {
+    setSetting("sync_indicator_mode", syncIndicatorMode).catch(() => {});
+    set({ syncIndicatorMode });
+  },
+  // Used on startup to apply the persisted value without writing it back
+  restoreSyncIndicatorMode: (syncIndicatorMode) => set({ syncIndicatorMode }),
+  setAccountSyncStatus: (accountId, status) =>
+    set((state) => {
+      const next = { ...state.accountSyncStatus };
+      if (status === null) {
+        delete next[accountId];
+      } else {
+        next[accountId] = status;
+      }
+      return { accountSyncStatus: next };
+    }),
   toggleTaskSidebar: () =>
     set((state) => {
       const visible = !state.taskSidebarVisible;

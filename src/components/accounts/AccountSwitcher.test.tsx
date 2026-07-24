@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { AccountSwitcher } from "./AccountSwitcher";
 import { useAccountStore } from "@/stores/accountStore";
+import { useUIStore } from "@/stores/uiStore";
 
 describe("AccountSwitcher", () => {
   beforeEach(() => {
@@ -123,5 +124,63 @@ describe("AccountSwitcher", () => {
     // Both accounts should appear in the dropdown
     expect(screen.getByText("Jane Smith")).toBeInTheDocument();
     expect(screen.getByText("Add account")).toBeInTheDocument();
+  });
+});
+
+describe("AccountSwitcher sync ring", () => {
+  const account = {
+    id: "1",
+    email: "john@example.com",
+    displayName: "John Doe",
+    avatarUrl: null,
+    isActive: true,
+  };
+
+  beforeEach(() => {
+    useAccountStore.setState({ accounts: [account], activeAccountId: "1" });
+    useUIStore.setState({ syncIndicatorMode: "avatar", accountSyncStatus: {} });
+  });
+
+  it("shows no ring when the account is idle", () => {
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+    expect(screen.queryByTestId("sync-ring")).not.toBeInTheDocument();
+  });
+
+  it("spins while the account is syncing", () => {
+    useUIStore.setState({ accountSyncStatus: { "1": "syncing" } });
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+
+    const ring = screen.getByTestId("sync-ring");
+    expect(ring.className).toContain("sync-ring-spinning");
+    expect(ring).toHaveAttribute("aria-label", "Syncing");
+  });
+
+  it("flashes success and error states", () => {
+    useUIStore.setState({ accountSyncStatus: { "1": "success" } });
+    const { rerender } = render(
+      <AccountSwitcher collapsed={false} onAddAccount={() => {}} />,
+    );
+    expect(screen.getByTestId("sync-ring").className).toContain("sync-ring-success");
+
+    act(() => {
+      useUIStore.setState({ accountSyncStatus: { "1": "error" } });
+    });
+    rerender(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+    expect(screen.getByTestId("sync-ring").className).toContain("sync-ring-error");
+  });
+
+  it("stays hidden in status bar mode, which keeps the old behaviour intact", () => {
+    useUIStore.setState({
+      syncIndicatorMode: "statusbar",
+      accountSyncStatus: { "1": "syncing" },
+    });
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+    expect(screen.queryByTestId("sync-ring")).not.toBeInTheDocument();
+  });
+
+  it("ignores sync state belonging to a different account", () => {
+    useUIStore.setState({ accountSyncStatus: { "other-account": "syncing" } });
+    render(<AccountSwitcher collapsed={false} onAddAccount={() => {}} />);
+    expect(screen.queryByTestId("sync-ring")).not.toBeInTheDocument();
   });
 });

@@ -76,6 +76,9 @@ import type { ColorThemeId } from "./constants/themes";
 import { router } from "./router";
 import { getSelectedThreadId } from "./router/navigate";
 
+/** How long the avatar ring flashes after a sync finishes or fails. */
+const SYNC_FLASH_MS = 1_500;
+
 /**
  * Sync bridge: subscribes to router state changes and writes the selected
  * thread ID to the threadStore so that range-select and other multi-select
@@ -253,6 +256,12 @@ export default function App() {
           ui.setSendAndArchive(true);
         }
 
+        // Restore sync indicator mode
+        const savedSyncIndicator = await getSetting("sync_indicator_mode");
+        if (savedSyncIndicator === "avatar" || savedSyncIndicator === "statusbar") {
+          ui.restoreSyncIndicatorMode(savedSyncIndicator);
+        }
+
         // Restore font scale
         const savedFontScale = await getSetting("font_size");
         if (savedFontScale === "small" || savedFontScale === "default" || savedFontScale === "large" || savedFontScale === "xlarge") {
@@ -384,7 +393,16 @@ export default function App() {
   const backfillDoneRef = useRef(false);
   useEffect(() => {
     const unsub = onSyncStatus((accountId, status, progress, error) => {
+      const { syncIndicatorMode, setAccountSyncStatus } = useUIStore.getState();
+      // In "avatar" mode the ring around the account avatar carries progress and
+      // success, so the status bar stays out of the way. Failures still go to the
+      // status bar in both modes: a red flash is easy to miss and carries no
+      // detail, and the message text is what makes an error actionable.
+      const useStatusBarForProgress = syncIndicatorMode !== "avatar";
+
       if (status === "syncing") {
+        setAccountSyncStatus(accountId, "syncing");
+        if (!useStatusBarForProgress) return;
         if (progress) {
           if (progress.phase === "messages") {
             setSyncStatus(
@@ -399,8 +417,12 @@ export default function App() {
           setSyncStatus("Syncing...");
         }
       } else if (status === "done") {
-        setSyncStatus("Sync complete");
-        setTimeout(() => setSyncStatus(null), 2_000);
+        setAccountSyncStatus(accountId, "success");
+        setTimeout(() => setAccountSyncStatus(accountId, null), SYNC_FLASH_MS);
+        if (useStatusBarForProgress) {
+          setSyncStatus("Sync complete");
+          setTimeout(() => setSyncStatus(null), 2_000);
+        }
         window.dispatchEvent(new Event("velo-sync-done"));
         updateBadgeCount();
 
@@ -412,6 +434,8 @@ export default function App() {
             .catch((err) => console.error("Backfill error:", err));
         }
       } else if (status === "error") {
+        setAccountSyncStatus(accountId, "error");
+        setTimeout(() => setAccountSyncStatus(accountId, null), SYNC_FLASH_MS);
         setSyncStatus(error ? `Sync failed: ${formatSyncError(error)}` : "Sync failed");
         // Still dispatch sync-done so the UI refreshes with any partially stored data
         window.dispatchEvent(new Event("velo-sync-done"));

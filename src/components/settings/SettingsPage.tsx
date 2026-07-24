@@ -91,6 +91,8 @@ export function SettingsPage() {
   const markAsReadBehavior = useUIStore((s) => s.markAsReadBehavior);
   const setMarkAsReadBehavior = useUIStore((s) => s.setMarkAsReadBehavior);
   const sendAndArchive = useUIStore((s) => s.sendAndArchive);
+  const syncIndicatorMode = useUIStore((s) => s.syncIndicatorMode);
+  const setSyncIndicatorMode = useUIStore((s) => s.setSyncIndicatorMode);
   const setSendAndArchive = useUIStore((s) => s.setSendAndArchive);
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
   const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
@@ -503,6 +505,21 @@ export function SettingsPage() {
                       >
                         <option value="unified">Unified</option>
                         <option value="split">Split (Categories)</option>
+                      </select>
+                    </SettingRow>
+                    <SettingRow
+                      label="Sync indicator"
+                      description="Where sync progress appears. The ring is quieter; sync errors stay in the status bar either way."
+                    >
+                      <select
+                        value={syncIndicatorMode}
+                        onChange={(e) => {
+                          setSyncIndicatorMode(e.target.value as "statusbar" | "avatar");
+                        }}
+                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                      >
+                        <option value="statusbar">Status bar</option>
+                        <option value="avatar">Ring around account avatar</option>
                       </select>
                     </SettingRow>
                     <ToggleRow
@@ -2158,14 +2175,21 @@ function Section({
 
 function SettingRow({
   label,
+  description,
   children,
 }: {
   label: string;
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <label className="text-sm text-text-secondary">{label}</label>
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <label className="text-sm text-text-secondary">{label}</label>
+        {description && (
+          <p className="text-xs text-text-tertiary mt-0.5">{description}</p>
+        )}
+      </div>
       {children}
     </div>
   );

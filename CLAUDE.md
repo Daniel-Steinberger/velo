@@ -90,7 +90,7 @@ Thread pop-out windows via `ThreadWindow.tsx`. Entry point in `main.tsx` checks 
 ### Startup sequence (App.tsx)
 
 1. `runMigrations()`
-2. Restore persisted settings: theme, color theme, sidebar, contact sidebar, reading pane position, read filter, email list width, email density, default reply mode, mark-as-read behavior, send & archive, font scale, inbox view mode, phishing detection, sidebar nav config
+2. Restore persisted settings: theme, color theme, sidebar, contact sidebar, reading pane position, read filter, email list width, email density, default reply mode, mark-as-read behavior, send & archive, font scale, inbox view mode, sync indicator mode, phishing detection, sidebar nav config
 3. Load custom keyboard shortcuts (`shortcutStore.loadKeyMap()`)
 4. `getAllAccounts()` → `initializeClients()` (Gmail API clients) / create IMAP providers → `fetchSendAsAliases()` per Gmail account
 5. `startBackgroundSync()` (60s interval), `backfillUncategorizedThreads()`
@@ -167,7 +167,7 @@ Tailwind CSS v4 — uses `@import "tailwindcss"`, `@theme {}` for custom propert
 
 Vitest + jsdom. Setup file: `src/test/setup.ts` (imports `@testing-library/jest-dom/vitest`). Config: `globals: true` (no imports needed for `describe`, `it`, `expect`). Tests are colocated with source files (e.g., `uiStore.test.ts` next to `uiStore.ts`). Zustand test pattern: `useStore.setState()` in beforeEach, assert via `.getState()`.
 
-132 test files across stores (8), services (70), utils (14), components (32), constants (3), router (1), hooks (2), and config (1).
+133 test files across stores (8), services (72), utils (14), components (32), constants (3), router (1), hooks (2), and config (1).
 
 ## Database
 
@@ -217,4 +217,5 @@ Key tables (37 total): `accounts` (with `provider` "gmail_api"|"imap", IMAP/SMTP
 - **Smart folders**: Saved search queries with dynamic tokens (`__LAST_7_DAYS__`, `__LAST_30_DAYS__`, `__TODAY__`). Managed via `smartFolderStore`
 - **Quick steps**: Custom action chains with 18 action types. Executor in `services/quickSteps/executor.ts`
 - **Split inbox**: Category tabs (Primary/Updates/Promotions/Social/Newsletters) with backfill service for existing threads
+- **Sync indicator**: `sync_indicator_mode` setting picks between the bottom status bar (default) and a ring around the account avatar. `uiStore.accountSyncStatus` holds per-account `syncing`/`success`/`error`, fed by the `onSyncStatus` handler in `App.tsx`; the flash states self-clear after `SYNC_FLASH_MS`. Sync failures always go to the status bar, in both modes
 - **Help page**: In-app help at `/help/$topic` with 13 categories, searchable cards, and contextual `HelpTooltip` component. All content in `src/constants/helpContent.ts`. After adding a new feature, run `/document-feature` to add its help card
