@@ -253,6 +253,11 @@ export default function App() {
           ui.setSendAndArchive(true);
         }
 
+        // Restore quit on close (also pushes the value to the Rust backend,
+        // which owns the window close handler)
+        const savedQuitOnClose = await getSetting("quit_on_close");
+        ui.restoreQuitOnClose(savedQuitOnClose === "true");
+
         // Restore font scale
         const savedFontScale = await getSetting("font_size");
         if (savedFontScale === "small" || savedFontScale === "default" || savedFontScale === "large" || savedFontScale === "xlarge") {

@@ -14,6 +14,7 @@ import { getMessagesForThread } from "@/services/db/messages";
 import { parseUnsubscribeUrl } from "@/components/email/MessageItem";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { triggerSync } from "@/services/gmail/syncManager";
+import { quitApp } from "@/services/windowBehavior";
 
 /**
  * Parse a key binding string and check if it matches a keyboard event.
@@ -466,6 +467,9 @@ async function executeAction(actionId: string): Promise<void> {
       break;
     case "app.toggleSidebar":
       useUIStore.getState().toggleSidebar();
+      break;
+    case "app.quit":
+      await quitApp();
       break;
     case "app.askInbox":
       window.dispatchEvent(new Event("velo-toggle-ask-inbox"));

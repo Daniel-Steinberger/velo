@@ -135,7 +135,7 @@ The Rust layer (`src-tauri/src/`) handles system integration and performance-cri
 - **Custom titlebar** -- Overlay on macOS, frameless on Windows/Linux
 - **Windows AUMID** -- Set for proper notification identity
 
-**Tauri commands:** `start_oauth_server`, `close_splashscreen`, `set_tray_tooltip`, `open_devtools`, 11 IMAP commands (`imap_test_connection`, `imap_list_folders`, `imap_fetch_messages`, etc.), 2 SMTP commands (`smtp_send_email`, `smtp_test_connection`)
+**Tauri commands:** `start_oauth_server`, `close_splashscreen`, `set_tray_tooltip`, `set_quit_on_close`, `quit_app`, `open_devtools`, 11 IMAP commands (`imap_test_connection`, `imap_list_folders`, `imap_fetch_messages`, etc.), 2 SMTP commands (`smtp_send_email`, `smtp_test_connection`)
 
 **Plugins (13):** sql, notification, opener, log, dialog, fs, http, single-instance, autostart, deep-link, global-shortcut
 
@@ -170,7 +170,7 @@ All business logic lives in `src/services/` as plain async functions (except `Gm
 | `tasks/` | Task recurrence manager |
 | `smartLabels/` | AI-powered auto-labeling with two-phase matching (criteria + AI) |
 
-**Root-level services:** `emailActions.ts` (centralized offline-aware email actions), `badgeManager.ts` (taskbar badge), `deepLinkHandler.ts` (mailto: protocol), `globalShortcut.ts` (system-wide compose)
+**Root-level services:** `emailActions.ts` (centralized offline-aware email actions), `badgeManager.ts` (taskbar badge), `deepLinkHandler.ts` (mailto: protocol), `globalShortcut.ts` (system-wide compose), `windowBehavior.ts` (quit and close-button behavior)
 
 ## UI Layer
 

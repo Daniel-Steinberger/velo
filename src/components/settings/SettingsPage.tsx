@@ -91,6 +91,8 @@ export function SettingsPage() {
   const markAsReadBehavior = useUIStore((s) => s.markAsReadBehavior);
   const setMarkAsReadBehavior = useUIStore((s) => s.setMarkAsReadBehavior);
   const sendAndArchive = useUIStore((s) => s.sendAndArchive);
+  const quitOnClose = useUIStore((s) => s.quitOnClose);
+  const setQuitOnClose = useUIStore((s) => s.setQuitOnClose);
   const setSendAndArchive = useUIStore((s) => s.setSendAndArchive);
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
   const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
@@ -521,6 +523,12 @@ export function SettingsPage() {
                       description="Start Velo automatically when you log in (minimized to tray)"
                       checked={autostartEnabled}
                       onToggle={handleAutostartToggle}
+                    />
+                    <ToggleRow
+                      label="Closing the window quits Velo"
+                      description="By default Velo keeps running in the system tray when you close the window. Turn this on if your desktop does not show tray icons, or press Ctrl+Q to quit at any time."
+                      checked={quitOnClose}
+                      onToggle={() => setQuitOnClose(!quitOnClose)}
                     />
                   </Section>
 

@@ -3,6 +3,7 @@ use tauri::{
     menu::{Menu, MenuItem},
     tray::{TrayIconBuilder, TrayIconId},
 };
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 
@@ -10,6 +11,12 @@ mod commands;
 mod imap;
 mod oauth;
 mod smtp;
+
+/// Whether closing the main window should quit the app instead of hiding it
+/// in the tray. Mirrors the "quit_on_close" setting, pushed here by the
+/// frontend on startup and whenever the user changes it, because the setting
+/// lives in the SQLite database which only the frontend can read.
+struct QuitOnClose(AtomicBool);
 
 #[tauri::command]
 fn close_splashscreen(app: tauri::AppHandle) {
@@ -41,6 +48,20 @@ fn set_tray_tooltip(app: tauri::AppHandle, tooltip: String) -> Result<(), String
 }
 
 #[tauri::command]
+fn set_quit_on_close(state: tauri::State<'_, QuitOnClose>, enabled: bool) {
+    state.0.store(enabled, Ordering::Relaxed);
+}
+
+/// Quit the whole app. The tray menu can do this too, but on desktops without
+/// a StatusNotifierItem host (GNOME without the AppIndicator extension) the
+/// tray icon is never shown, which would leave no way to quit at all.
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    log::info!("Quit requested from the app UI");
+    app.exit(0);
+}
+
+#[tauri::command]
 fn open_devtools(app: tauri::AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         w.open_devtools();
@@ -61,6 +82,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(QuitOnClose(AtomicBool::new(false)))
         // Single instance MUST be first
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -91,6 +113,8 @@ pub fn run() {
             oauth::oauth_exchange_token,
             oauth::oauth_refresh_token,
             set_tray_tooltip,
+            set_quit_on_close,
+            quit_app,
             close_splashscreen,
             open_devtools,
             commands::imap_test_connection,
@@ -247,11 +271,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // Minimize to tray on close instead of quitting (main window only)
+            // Minimize to tray on close instead of quitting (main window only),
+            // unless the user opted into quitting via the "quit_on_close" setting
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
-                    let _ = window.hide();
-                    api.prevent_close();
+                    let quit_on_close = window
+                        .try_state::<QuitOnClose>()
+                        .map(|s| s.0.load(Ordering::Relaxed))
+                        .unwrap_or(false);
+                    if quit_on_close {
+                        window.app_handle().exit(0);
+                    } else {
+                        let _ = window.hide();
+                        api.prevent_close();
+                    }
                 }
             }
         })

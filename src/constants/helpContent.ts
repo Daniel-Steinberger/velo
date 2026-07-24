@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Mail,
+  Power,
   PenLine,
   Search,
   Tag,
@@ -1203,11 +1204,27 @@ export const HELP_CATEGORIES: HelpCategory[] = [
         description:
           "When you close the app window, it minimizes to the system tray instead of quitting — the app stays running in the background, continuing to sync email and check for notifications. Click the tray icon to show the window again, right-click for a menu (show, check mail, quit). Enable autostart to launch the app automatically when your computer starts — it starts minimized to the tray so it's ready without cluttering your taskbar.",
         tips: [
-          { text: "Closing the window minimizes to tray (doesn't quit)." },
+          { text: "Closing the window minimizes to tray by default (it doesn't quit)." },
+          { text: "No tray icon on your desktop? See \"Quitting Velo\" below." },
           { text: "Right-click the tray icon for: Show, Check Mail, Quit." },
           { text: "Enable autostart in Settings > General." },
           { text: "Autostart launches minimized — the app is ready in the background." },
           { text: "The app continues syncing and notifying while in the tray." },
+        ],
+        relatedSettingsTab: "general",
+      },
+      {
+        id: "quit-velo",
+        icon: Power,
+        title: "Quitting Velo",
+        summary: "Quit with Ctrl+Q or make the close button quit.",
+        description:
+          "Press Ctrl+Q to quit Velo completely, from anywhere in the app. If you would rather have the window close button quit instead of minimizing to the tray, turn on \"Closing the window quits Velo\" in Settings > General. That is the setting you want when your desktop does not show tray icons, because without a visible tray icon there is otherwise no way to quit from the interface.",
+        tips: [
+          { text: "Quit Velo", shortcut: "Ctrl+Q" },
+          { text: "Turn on \"Closing the window quits Velo\" in Settings > General." },
+          { text: "GNOME users: tray icons need the AppIndicator extension enabled." },
+          { text: "Quitting stops background sync and notifications until you start Velo again." },
         ],
         relatedSettingsTab: "general",
       },

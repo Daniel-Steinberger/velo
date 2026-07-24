@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { setSetting } from "@/services/db/settings";
+import { syncQuitOnClose } from "@/services/windowBehavior";
 import type { ColorThemeId } from "@/constants/themes";
 
 type Theme = "light" | "dark" | "system";
@@ -29,6 +30,7 @@ interface UIState {
   fontScale: FontScale;
   colorTheme: ColorThemeId;
   sendAndArchive: boolean;
+  quitOnClose: boolean;
   inboxViewMode: InboxViewMode;
   taskSidebarVisible: boolean;
   sidebarNavConfig: SidebarNavItem[] | null;
@@ -50,6 +52,8 @@ interface UIState {
   setFontScale: (scale: FontScale) => void;
   setColorTheme: (theme: ColorThemeId) => void;
   setSendAndArchive: (enabled: boolean) => void;
+  setQuitOnClose: (enabled: boolean) => void;
+  restoreQuitOnClose: (enabled: boolean) => void;
   setInboxViewMode: (mode: InboxViewMode) => void;
   toggleTaskSidebar: () => void;
   setTaskSidebarVisible: (visible: boolean) => void;
@@ -74,6 +78,7 @@ export const useUIStore = create<UIState>((set) => ({
   fontScale: "default",
   colorTheme: "indigo",
   sendAndArchive: false,
+  quitOnClose: false,
   inboxViewMode: "unified",
   taskSidebarVisible: false,
   sidebarNavConfig: null,
@@ -132,6 +137,16 @@ export const useUIStore = create<UIState>((set) => ({
   setSendAndArchive: (sendAndArchive) => {
     setSetting("send_and_archive", String(sendAndArchive)).catch(() => {});
     set({ sendAndArchive });
+  },
+  setQuitOnClose: (quitOnClose) => {
+    setSetting("quit_on_close", String(quitOnClose)).catch(() => {});
+    syncQuitOnClose(quitOnClose).catch(() => {});
+    set({ quitOnClose });
+  },
+  // Used on startup to apply the persisted value without writing it back
+  restoreQuitOnClose: (quitOnClose) => {
+    syncQuitOnClose(quitOnClose).catch(() => {});
+    set({ quitOnClose });
   },
   setInboxViewMode: (inboxViewMode) => {
     setSetting("inbox_view_mode", inboxViewMode).catch(() => {});

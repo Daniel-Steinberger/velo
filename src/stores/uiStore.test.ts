@@ -5,7 +5,12 @@ vi.mock("@/services/db/settings", () => ({
   setSetting: vi.fn(() => Promise.resolve()),
 }));
 
+vi.mock("@/services/windowBehavior", () => ({
+  syncQuitOnClose: vi.fn(() => Promise.resolve()),
+}));
+
 import { setSetting } from "@/services/db/settings";
+import { syncQuitOnClose } from "@/services/windowBehavior";
 
 describe("uiStore", () => {
   beforeEach(() => {
@@ -18,6 +23,7 @@ describe("uiStore", () => {
       fontScale: "default",
       colorTheme: "indigo",
       inboxViewMode: "unified",
+      quitOnClose: false,
     });
   });
 
@@ -210,6 +216,29 @@ describe("uiStore", () => {
     useUIStore.getState().setReduceMotion(false);
     expect(setSetting).toHaveBeenCalledWith("reduce_motion", "false");
     expect(useUIStore.getState().reduceMotion).toBe(false);
+  });
+
+  it("quitOnClose should default to false", () => {
+    expect(useUIStore.getState().quitOnClose).toBe(false);
+  });
+
+  it("setQuitOnClose should persist to DB, tell the backend and update state", () => {
+    useUIStore.getState().setQuitOnClose(true);
+    expect(setSetting).toHaveBeenCalledWith("quit_on_close", "true");
+    expect(syncQuitOnClose).toHaveBeenCalledWith(true);
+    expect(useUIStore.getState().quitOnClose).toBe(true);
+
+    useUIStore.getState().setQuitOnClose(false);
+    expect(setSetting).toHaveBeenCalledWith("quit_on_close", "false");
+    expect(syncQuitOnClose).toHaveBeenCalledWith(false);
+    expect(useUIStore.getState().quitOnClose).toBe(false);
+  });
+
+  it("restoreQuitOnClose should tell the backend without writing the setting back", () => {
+    useUIStore.getState().restoreQuitOnClose(true);
+    expect(syncQuitOnClose).toHaveBeenCalledWith(true);
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(useUIStore.getState().quitOnClose).toBe(true);
   });
 
 });
