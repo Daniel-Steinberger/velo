@@ -463,12 +463,15 @@ export default function App() {
     const props = ["--color-accent", "--color-accent-hover", "--color-accent-light", "--color-bg-selected", "--color-sidebar-active"];
 
     const apply = () => {
+      const themeData = getThemeById(colorTheme);
+      // Flat themes also replace surfaces and drop the gradient background
+      root.classList.toggle("theme-flat", themeData.flat === true);
+
       if (colorTheme === "indigo") {
         // Default theme — remove inline overrides, let CSS handle it
         for (const p of props) root.style.removeProperty(p);
         return;
       }
-      const themeData = getThemeById(colorTheme);
       const isDark =
         theme === "dark" ||
         (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);

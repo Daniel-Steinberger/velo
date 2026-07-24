@@ -6,7 +6,8 @@ export type ColorThemeId =
   | "sky"
   | "violet"
   | "orange"
-  | "slate";
+  | "slate"
+  | "adwaita";
 
 interface ThemeColors {
   accent: string;
@@ -22,6 +23,12 @@ export interface ColorTheme {
   swatch: string;
   light: ThemeColors;
   dark: ThemeColors;
+  /**
+   * Themes that also replace the surfaces, not just the accent: flat panels,
+   * no gradient background, no glass blur. Applied through the `theme-flat`
+   * class on <html> so the CSS can override the surface tokens.
+   */
+  flat?: boolean;
 }
 
 export const COLOR_THEMES: ColorTheme[] = [
@@ -175,6 +182,28 @@ export const COLOR_THEMES: ColorTheme[] = [
       accentLight: "#1e293b",
       bgSelected: "rgba(30, 41, 59, 0.55)",
       sidebarActive: "#94a3b8",
+    },
+  },
+  {
+    // Follows the GNOME/libadwaita palette so the app sits quietly on a GNOME
+    // desktop: the standard blue accent, flat surfaces, no gradient blobs.
+    id: "adwaita",
+    name: "GNOME (Adwaita)",
+    swatch: "#3584e4",
+    flat: true,
+    light: {
+      accent: "#3584e4",
+      accentHover: "#1c71d8",
+      accentLight: "#d8e6f8",
+      bgSelected: "rgba(53, 132, 228, 0.12)",
+      sidebarActive: "#3584e4",
+    },
+    dark: {
+      accent: "#78aeed",
+      accentHover: "#3584e4",
+      accentLight: "#1a3a5c",
+      bgSelected: "rgba(53, 132, 228, 0.26)",
+      sidebarActive: "#78aeed",
     },
   },
 ];

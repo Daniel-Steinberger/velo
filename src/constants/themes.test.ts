@@ -41,3 +41,34 @@ describe("themes", () => {
     expect(fallback.id).toBe("indigo");
   });
 });
+
+describe("GNOME Adwaita theme", () => {
+  const adwaita = COLOR_THEMES.find((t) => t.id === "adwaita");
+
+  it("is available as a theme", () => {
+    expect(adwaita).toBeDefined();
+  });
+
+  it("is the only theme that replaces surfaces, not just the accent", () => {
+    expect(adwaita?.flat).toBe(true);
+    const flatThemes = COLOR_THEMES.filter((t) => t.flat);
+    expect(flatThemes).toHaveLength(1);
+  });
+
+  it("uses the GNOME blue in both variants", () => {
+    expect(adwaita?.light.accent).toBe("#3584e4");
+    // The dark variant lightens the accent so it stays readable on dark surfaces
+    expect(adwaita?.dark.accent).not.toBe(adwaita?.light.accent);
+  });
+
+  it("is reachable through getThemeById", () => {
+    expect(getThemeById("adwaita").id).toBe("adwaita");
+  });
+
+  it("leaves the other themes accent-only, so the swatch row stays accents", () => {
+    for (const theme of COLOR_THEMES) {
+      if (theme.id === "adwaita") continue;
+      expect(theme.flat).toBeUndefined();
+    }
+  });
+});

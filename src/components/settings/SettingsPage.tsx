@@ -466,7 +466,7 @@ export function SettingsPage() {
                     </SettingRow>
                     <SettingRow label="Accent color">
                       <div className="flex items-center gap-2">
-                        {COLOR_THEMES.map((t) => {
+                        {COLOR_THEMES.filter((t) => !t.flat).map((t) => {
                           const isSelected = colorTheme === t.id;
                           return (
                             <button
@@ -493,6 +493,12 @@ export function SettingsPage() {
                         })}
                       </div>
                     </SettingRow>
+                    <ToggleRow
+                      label="GNOME desktop style"
+                      description="Flat surfaces and the GNOME blue accent instead of the gradient look, in a light and a dark variant. Follows your light/dark setting."
+                      checked={colorTheme === "adwaita"}
+                      onToggle={() => setColorTheme(colorTheme === "adwaita" ? "indigo" : "adwaita")}
+                    />
                     <SettingRow label="Inbox view mode">
                       <select
                         value={inboxViewMode}

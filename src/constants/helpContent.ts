@@ -1114,12 +1114,14 @@ export const HELP_CATEGORIES: HelpCategory[] = [
       {
         id: "accent-colors",
         icon: Palette,
-        title: "Accent colors",
-        summary: "8 color presets to personalize the app.",
+        title: "Accent colors and desktop style",
+        summary: "8 accent presets, plus a flat GNOME look.",
         description:
-          "Choose from 8 accent color presets to personalize the look of the app: Indigo (default), Rose, Emerald, Amber, Sky, Violet, Orange, or Slate. Each preset has separate light and dark mode variants that are optimized for readability. The accent color is used for buttons, active states, links, badges, and highlights throughout the app. Accent colors are independent of the light/dark theme.",
+          "Choose from 8 accent color presets to personalize the look of the app: Indigo (default), Rose, Emerald, Amber, Sky, Violet, Orange, or Slate. Each preset has separate light and dark mode variants that are optimized for readability. The accent color is used for buttons, active states, links, badges, and highlights throughout the app. Accent colors are independent of the light/dark theme. Next to them sits \"GNOME desktop style\", which swaps the gradient background and glass panels for the flat surfaces and blue accent of GNOME's Adwaita, in a light and a dark variant.",
         tips: [
           { text: "Change accent color in Settings > General." },
+          { text: "Turn on \"GNOME desktop style\" for a flat look that fits a GNOME desktop." },
+          { text: "The GNOME style follows your light/dark setting like every other theme." },
           { text: "8 presets: Indigo, Rose, Emerald, Amber, Sky, Violet, Orange, Slate." },
           { text: "Each color has optimized light and dark variants." },
           { text: "Accent color is independent of light/dark theme." },

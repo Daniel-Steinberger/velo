@@ -430,3 +430,75 @@ body {
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Flat theme surfaces (GNOME / Adwaita)
+
+   Applied through the theme-flat class on <html> when the selected color theme
+   sets `flat: true`. The default look leans on gradient blobs and glass blur,
+   which reads as foreign on a GNOME desktop, so this replaces the surfaces
+   with the flat panels and borders libadwaita uses.
+   --------------------------------------------------------------------------- */
+
+.theme-flat {
+  --color-bg-primary: #ffffff;
+  --color-bg-secondary: #fafafa;
+  --color-bg-tertiary: #ebebeb;
+  --color-bg-hover: rgba(0, 0, 0, 0.05);
+
+  --color-text-primary: #1e1e1e;
+  --color-text-secondary: rgba(0, 0, 0, 0.66);
+  --color-text-tertiary: rgba(0, 0, 0, 0.48);
+
+  --color-border-primary: rgba(0, 0, 0, 0.12);
+  --color-border-secondary: rgba(0, 0, 0, 0.06);
+
+  --color-sidebar-bg: #ebebeb;
+  --color-sidebar-text: #1e1e1e;
+  --color-sidebar-hover: rgba(0, 0, 0, 0.06);
+
+  /* Flat means no blur and only a hairline shadow for elevation */
+  --glass-blur: 0px;
+  --glass-blur-heavy: 0px;
+  --glass-border: rgba(0, 0, 0, 0.12);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  --glass-shadow-elevated: 0 2px 8px rgba(0, 0, 0, 0.18);
+  --glass-highlight: none;
+  --backdrop-blur-overlay: 0px;
+}
+
+.dark.theme-flat {
+  --color-bg-primary: #1e1e1e;
+  --color-bg-secondary: #242424;
+  --color-bg-tertiary: #303030;
+  --color-bg-hover: rgba(255, 255, 255, 0.07);
+
+  --color-text-primary: #ffffff;
+  --color-text-secondary: rgba(255, 255, 255, 0.7);
+  --color-text-tertiary: rgba(255, 255, 255, 0.5);
+
+  --color-border-primary: rgba(255, 255, 255, 0.12);
+  --color-border-secondary: rgba(255, 255, 255, 0.06);
+
+  --color-sidebar-bg: #303030;
+  --color-sidebar-text: #ffffff;
+  --color-sidebar-hover: rgba(255, 255, 255, 0.08);
+
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --glass-shadow-elevated: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+
+/* The animated gradient blobs are the opposite of a flat desktop look */
+.theme-flat .animated-bg {
+  display: none;
+}
+
+/* Solid page background instead of letting the blobs shine through */
+.theme-flat body {
+  background: var(--color-bg-secondary);
+}
+
+.dark.theme-flat body {
+  background: var(--color-bg-secondary);
+}
