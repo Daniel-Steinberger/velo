@@ -71,10 +71,23 @@ export function AddressInput({
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" || e.key === "Tab" || e.key === ",") {
+      const pickedSuggestion = showSuggestions && selectedIdx >= 0;
+      const hasTypedAddress = inputValue.trim().length > 0;
+
+      if (!pickedSuggestion && !hasTypedAddress) {
+        // Nothing to commit. Tab has to keep moving focus on to the next field,
+        // otherwise the keyboard gets stuck in an empty address input.
+        if (e.key === "Tab") return;
+        e.preventDefault();
+        return;
+      }
+
+      // Commit the address and stay in the field, so another recipient can be
+      // typed right away. The next Tab then moves on.
       e.preventDefault();
-      if (showSuggestions && selectedIdx >= 0) {
+      if (pickedSuggestion) {
         addAddress(suggestions[selectedIdx]!.email);
-      } else if (inputValue.trim()) {
+      } else {
         addAddress(inputValue);
       }
     } else if (e.key === "Backspace" && !inputValue && addresses.length > 0) {
