@@ -379,6 +379,38 @@ async function fetchMessagesInBatches(
   return { messages: allMessages, lastUid, uidvalidity };
 }
 
+/**
+ * Record sync state for a folder that returned no messages for the sync
+ * window. Without this the folder has no saved state, so every delta sync
+ * treats it as brand new and spends its own IMAP connection on a full
+ * SEARCH SINCE for it, once per sync interval, forever. On a mailbox with
+ * many empty or archived folders that is the bulk of the sync traffic.
+ *
+ * last_uid is set to the folder's current end (uidnext - 1) rather than 0,
+ * because the delta check searches for UIDs above last_uid. Storing 0 would
+ * make the next check treat every message already on the server as new.
+ * Folders that predate the sync window therefore stay unfetched, which
+ * matches what the folders with matches do.
+ */
+async function rememberFolderWithoutMatches(
+  accountId: string,
+  folderPath: string,
+  status: { uidvalidity: number; uidnext: number },
+): Promise<void> {
+  // A server that reports no UIDNEXT gives us no safe starting point, so
+  // leave the folder stateless rather than risk refetching all of it.
+  if (status.uidnext <= 0) return;
+
+  await upsertFolderSyncState({
+    account_id: accountId,
+    folder_path: folderPath,
+    uidvalidity: status.uidvalidity,
+    last_uid: status.uidnext - 1,
+    modseq: null,
+    last_sync_at: Math.floor(Date.now() / 1000),
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Initial sync
 // ---------------------------------------------------------------------------
@@ -485,7 +517,10 @@ export async function imapInitialSync(
       // Reset circuit breaker on success
       consecutiveFailures = 0;
 
-      if (uidsToFetch.length === 0) continue;
+      if (uidsToFetch.length === 0) {
+        await rememberFolderWithoutMatches(accountId, folder.raw_path, searchResult.folder_status);
+        continue;
+      }
 
       // Date filter config
       const cutoffDate = Math.floor(Date.now() / 1000) - daysBack * 86400;
@@ -871,7 +906,10 @@ export async function imapDeltaSync(accountId: string, daysBack = 365): Promise<
       const searchResult = await imapSearchFolder(config, folder.raw_path, sinceDate);
       consecutiveFailures = 0;
 
-      if (searchResult.uids.length === 0) continue;
+      if (searchResult.uids.length === 0) {
+        await rememberFolderWithoutMatches(accountId, folder.raw_path, searchResult.folder_status);
+        continue;
+      }
 
       const { messages, lastUid } = await fetchMessagesInBatches(
         config,
@@ -976,7 +1014,12 @@ export async function imapDeltaSync(accountId: string, daysBack = 365): Promise<
           );
           const sinceDate = computeSinceDate(daysBack);
           const searchResult = await imapSearchFolder(config, folder.raw_path, sinceDate);
-          if (searchResult.uids.length === 0) continue;
+          if (searchResult.uids.length === 0) {
+            // Also updates the stored uidvalidity, otherwise every delta check
+            // keeps reporting the same change and redoing this full search.
+            await rememberFolderWithoutMatches(accountId, folder.raw_path, searchResult.folder_status);
+            continue;
+          }
 
           const { messages, lastUid } = await fetchMessagesInBatches(
             config,

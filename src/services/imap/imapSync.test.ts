@@ -79,6 +79,7 @@ import { upsertMessage, updateMessageThreadIds } from "../db/messages";
 import { upsertThread, deleteThread } from "../db/threads";
 import { upsertAttachment } from "../db/attachments";
 import { getPendingOpsForResource } from "../db/pendingOperations";
+import { upsertFolderSyncState } from "../db/folderSyncState";
 
 describe("imapMessageToParsedMessage", () => {
   it("converts basic IMAP message to ParsedMessage format", () => {
@@ -588,6 +589,57 @@ describe("imapInitialSync", () => {
 
     // All folders should be attempted since these aren't connection errors
     expect(mockImapSearchFolder).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe("folders with no messages in the sync window", () => {
+  const mockGetAccount = vi.mocked(getAccount);
+  const mockImapListFolders = vi.mocked(imapListFolders);
+  const mockImapSearchFolder = vi.mocked(imapSearchFolder);
+  const mockUpsertFolderSyncState = vi.mocked(upsertFolderSyncState);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetAccount.mockResolvedValue(createMockImapAccount({ id: "acc-1" }));
+    mockImapListFolders.mockResolvedValue([
+      createMockImapFolder({ path: "Archive/2019", raw_path: "Archive/2019", exists: 12 }),
+    ]);
+  });
+
+  afterEach(() => {
+    mockImapSearchFolder.mockReset();
+    mockImapListFolders.mockReset();
+  });
+
+  it("still records sync state, so the folder is not rescanned on every sync", async () => {
+    mockImapSearchFolder.mockResolvedValue({
+      uids: [],
+      folder_status: createMockImapFolderStatus({ uidvalidity: 42, uidnext: 500, exists: 12 }),
+    });
+
+    await imapInitialSync("acc-1");
+
+    expect(mockUpsertFolderSyncState).toHaveBeenCalledWith(
+      expect.objectContaining({
+        account_id: "acc-1",
+        folder_path: "Archive/2019",
+        uidvalidity: 42,
+        // uidnext - 1, not 0: the delta check searches above last_uid, so 0
+        // would make it treat every message on the server as new.
+        last_uid: 499,
+      }),
+    );
+  });
+
+  it("records nothing when the server reports no UIDNEXT, to avoid refetching the folder", async () => {
+    mockImapSearchFolder.mockResolvedValue({
+      uids: [],
+      folder_status: createMockImapFolderStatus({ uidvalidity: 42, uidnext: 0, exists: 12 }),
+    });
+
+    await imapInitialSync("acc-1");
+
+    expect(mockUpsertFolderSyncState).not.toHaveBeenCalled();
   });
 });
 
