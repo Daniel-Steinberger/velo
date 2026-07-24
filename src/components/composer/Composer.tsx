@@ -15,6 +15,7 @@ import { ScheduleSendDialog } from "./ScheduleSendDialog";
 import { SignatureSelector } from "./SignatureSelector";
 import { TemplatePicker } from "./TemplatePicker";
 import { FromSelector } from "./FromSelector";
+import { DropImageChoice } from "./DropImageChoice";
 import { useComposerStore } from "@/stores/composerStore";
 import { useAccountStore } from "@/stores/accountStore";
 import { useUIStore } from "@/stores/uiStore";
@@ -29,6 +30,7 @@ import { resolveFromAddress } from "@/utils/resolveFromAddress";
 import { startAutoSave, stopAutoSave } from "@/services/composer/draftAutoSave";
 import { getTemplatesForAccount, type DbTemplate } from "@/services/db/templates";
 import { readFileAsBase64 } from "@/utils/fileUtils";
+import { partitionDroppedFiles, toDataUrl } from "@/utils/dropFiles";
 import { interpolateVariables } from "@/utils/templateVariables";
 import { sanitizeHtml } from "@/utils/sanitize";
 
@@ -65,6 +67,8 @@ export function Composer() {
   const [showSchedule, setShowSchedule] = useState(false);
   const [showAiAssist, setShowAiAssist] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  /** Dropped images awaiting the embed-or-attach decision. */
+  const [pendingImages, setPendingImages] = useState<File[]>([]);
   const [aliases, setAliases] = useState<SendAsAlias[]>([]);
   const templateShortcutsRef = useRef<DbTemplate[]>([]);
   const dragCounterRef = useRef(0);
@@ -129,10 +133,11 @@ export function Composer() {
           "prose prose-sm max-w-none px-4 py-3 min-h-[200px] focus:outline-none text-text-primary",
       },
       handleDrop: (_view, event) => {
-        // Prevent TipTap from handling file drops as inline content.
-        // Returning true stops TipTap's Image extension from intercepting the drop,
-        // allowing the event to bubble up to the composer's onDrop for attachment handling.
+        // A dropped file must not become a link to a local path. Cancelling the
+        // default here also stops the webview from inserting one; the event
+        // still bubbles up to the composer's onDrop, which does the real work.
         if (event.dataTransfer?.files?.length) {
+          event.preventDefault();
           return true;
         }
         return false;
@@ -206,6 +211,39 @@ export function Composer() {
     e.preventDefault();
   }, []);
 
+  const attachFiles = useCallback(
+    async (files: File[]) => {
+      for (const file of files) {
+        const content = await readFileAsBase64(file);
+        addAttachment({
+          id: crypto.randomUUID(),
+          file,
+          filename: file.name,
+          mimeType: file.type || "application/octet-stream",
+          size: file.size,
+          content,
+        });
+      }
+    },
+    [addAttachment],
+  );
+
+  /** Put images into the message body as base64, which the send path turns into cid: parts. */
+  const embedFiles = useCallback(
+    async (files: File[]) => {
+      if (!editor) return;
+      for (const file of files) {
+        const base64 = await readFileAsBase64(file);
+        editor
+          .chain()
+          .focus()
+          .setImage({ src: toDataUrl(file.type, base64), alt: file.name })
+          .run();
+      }
+    },
+    [editor],
+  );
+
   const handleDrop = useCallback(async (e: React.DragEvent) => {
     e.preventDefault();
     dragCounterRef.current = 0;
@@ -214,18 +252,14 @@ export function Composer() {
     const files = e.dataTransfer.files;
     if (!files || files.length === 0) return;
 
-    for (const file of Array.from(files)) {
-      const content = await readFileAsBase64(file);
-      addAttachment({
-        id: crypto.randomUUID(),
-        file,
-        filename: file.name,
-        mimeType: file.type || "application/octet-stream",
-        size: file.size,
-        content,
-      });
-    }
-  }, [addAttachment]);
+    const { embeddable, attachOnly } = partitionDroppedFiles(Array.from(files));
+
+    // Anything that cannot be shown in the body has only one sensible outcome
+    if (attachOnly.length > 0) await attachFiles(attachOnly);
+
+    // Images could go either way, so let the user decide
+    if (embeddable.length > 0) setPendingImages(embeddable);
+  }, [attachFiles]);
 
   const getFullHtml = useCallback(() => {
     const editorHtml = editor?.getHTML() ?? "";
@@ -452,6 +486,21 @@ export function Composer() {
             <span className="text-sm font-medium text-accent">Drop files to attach</span>
           </div>
         )}
+
+        <DropImageChoice
+          files={pendingImages}
+          onEmbed={() => {
+            const files = pendingImages;
+            setPendingImages([]);
+            void embedFiles(files);
+          }}
+          onAttach={() => {
+            const files = pendingImages;
+            setPendingImages([]);
+            void attachFiles(files);
+          }}
+          onCancel={() => setPendingImages([])}
+        />
 
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-2.5 border-b border-border-primary bg-bg-secondary rounded-t-lg">

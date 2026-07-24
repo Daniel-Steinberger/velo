@@ -71,7 +71,7 @@ Tauri v2 desktop app: Rust backend + React 19 frontend communicating via Tauri I
 14 groups, ~94 component files:
 - `layout/` — Sidebar, EmailList, ReadingPane, TitleBar
 - `email/` — ThreadView, ThreadCard, MessageItem, EmailRenderer, ActionBar, AttachmentList, SnoozeDialog, ContactSidebar, FollowUpDialog, InlineAttachmentPreview, InlineReply, SmartReplySuggestions, ThreadSummary, AuthBadge, AuthWarningBanner, PhishingBanner, LinkConfirmDialog, CategoryTabs, MoveToFolderDialog
-- `composer/` — Composer (TipTap v3 rich text editor), AddressInput, EditorToolbar, AttachmentPicker, ScheduleSendDialog, SignatureSelector, TemplatePicker, UndoSendToast, AiAssistPanel, FromSelector
+- `composer/` — Composer (TipTap v3 rich text editor), AddressInput, EditorToolbar, AttachmentPicker, DropImageChoice, ScheduleSendDialog, SignatureSelector, TemplatePicker, UndoSendToast, AiAssistPanel, FromSelector
 - `search/` — CommandPalette, SearchBar, ShortcutsHelp, AskInbox
 - `settings/` — SettingsPage, FilterEditor, LabelEditor, SignatureEditor, TemplateEditor, ContactEditor, SubscriptionManager, QuickStepEditor, SmartFolderEditor
 - `accounts/` — AddAccount, AddImapAccount, AccountSwitcher, SetupClientId
@@ -167,7 +167,7 @@ Tailwind CSS v4 — uses `@import "tailwindcss"`, `@theme {}` for custom propert
 
 Vitest + jsdom. Setup file: `src/test/setup.ts` (imports `@testing-library/jest-dom/vitest`). Config: `globals: true` (no imports needed for `describe`, `it`, `expect`). Tests are colocated with source files (e.g., `uiStore.test.ts` next to `uiStore.ts`). Zustand test pattern: `useStore.setState()` in beforeEach, assert via `.getState()`.
 
-132 test files across stores (8), services (70), utils (14), components (32), constants (3), router (1), hooks (2), and config (1).
+135 test files across stores (8), services (72), utils (15), components (33), constants (3), router (1), hooks (2), and config (1).
 
 ## Database
 
@@ -202,6 +202,7 @@ Key tables (37 total): `accounts` (with `provider` "gmail_api"|"imap", IMAP/SMTP
 - **Email HTML rendering**: DOMPurify sanitization, rendered in sandboxed iframe (`allow-same-origin` only). Strips remote images by default (uses `data-blocked-src` attributes), allowlist per sender
 - **Thread deletion**: Two-stage — first trash, then permanent delete from DB if already in trash
 - **Snooze**: Removes INBOX label and adds SNOOZED label (not just a flag)
+- **Dropped files**: `utils/dropFiles.ts` splits a drop into embeddable images and everything else. Non-images are attached immediately; images open `DropImageChoice` to pick inline or attachment. Inline images go in as base64 data URLs, which `emailBuilder.extractInlineImages()` converts to `cid:` parts on send. TipTap's `handleDrop` cancels the default so the webview cannot insert a `file:` link instead
 - **Draft auto-save**: 3-second debounce, not configurable
 - **Gmail History API**: Expires after ~30 days, triggers automatic full sync fallback
 - **Vite HMR**: Uses port 1421 when `TAURI_DEV_HOST` is set

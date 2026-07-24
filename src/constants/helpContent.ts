@@ -316,6 +316,20 @@ export const HELP_CATEGORIES: HelpCategory[] = [
         ],
       },
       {
+        id: "drop-files",
+        icon: Paperclip,
+        title: "Drag files into a message",
+        summary: "Drop files to attach, or place images in the text.",
+        description:
+          "Drag files onto the composer to add them. Anything that cannot be shown in a message, like a PDF or a spreadsheet, is attached right away. For images you get a choice: put the image into the message body so the recipient sees it in place, or send it as a file attachment. Embedded images are converted to proper inline parts when the mail is sent, so they display in other mail clients too.",
+        tips: [
+          { text: "Drop several files at once. Non-images are attached without asking." },
+          { text: "Choose \"Insert in message\" for screenshots and logos you want visible in the text." },
+          { text: "Choose \"Attach as file\" when the recipient should download the original." },
+          { text: "The paperclip button in the composer still works for picking files manually." },
+        ],
+      },
+      {
         id: "reply-forward",
         icon: MessageSquare,
         title: "Reply, Reply All & Forward",
