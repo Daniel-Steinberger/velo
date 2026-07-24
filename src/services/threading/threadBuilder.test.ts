@@ -1,11 +1,14 @@
 import {
   buildThreads,
+  buildReplyTree,
+  dbMessageToThreadable,
   updateThreads,
   normalizeSubject,
   parseReferences,
   generateThreadId,
   type ThreadableMessage,
   type ThreadGroup,
+  type ReplyTreeNode,
 } from './threadBuilder';
 
 // ---------------------------------------------------------------------------
@@ -810,5 +813,103 @@ describe('updateThreads', () => {
       t.messageIds.includes('local-3'),
     );
     expect(threadWithBridge).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// buildReplyTree
+// ---------------------------------------------------------------------------
+
+describe('buildReplyTree', () => {
+  // Flatten a reply tree to "id@depth" strings in render order for easy asserts.
+  function flatten(nodes: ReplyTreeNode[], depth = 0): string[] {
+    return nodes.flatMap((n) => [
+      `${n.message.id}@${depth}`,
+      ...flatten(n.children, depth + 1),
+    ]);
+  }
+
+  it('returns empty array for empty input', () => {
+    expect(buildReplyTree([])).toEqual([]);
+  });
+
+  it('nests a linear reply chain A -> B -> C', () => {
+    const messages: ThreadableMessage[] = [
+      { id: 'a', messageId: 'a@h', inReplyTo: null, references: null, subject: 'T', date: 1 },
+      { id: 'b', messageId: 'b@h', inReplyTo: 'a@h', references: 'a@h', subject: 'Re: T', date: 2 },
+      { id: 'c', messageId: 'c@h', inReplyTo: 'b@h', references: 'a@h b@h', subject: 'Re: T', date: 3 },
+    ];
+    const tree = buildReplyTree(messages);
+    expect(tree).toHaveLength(1);
+    expect(flatten(tree)).toEqual(['a@0', 'b@1', 'c@2']);
+  });
+
+  it('places sibling replies under a shared parent, sorted by date', () => {
+    const messages: ThreadableMessage[] = [
+      { id: 'a', messageId: 'a@h', inReplyTo: null, references: null, subject: 'T', date: 1 },
+      { id: 'c', messageId: 'c@h', inReplyTo: 'a@h', references: 'a@h', subject: 'Re: T', date: 3 },
+      { id: 'b', messageId: 'b@h', inReplyTo: 'a@h', references: 'a@h', subject: 'Re: T', date: 2 },
+    ];
+    const tree = buildReplyTree(messages);
+    expect(flatten(tree)).toEqual(['a@0', 'b@1', 'c@1']);
+  });
+
+  it('falls back to a flat oldest-first list when reply headers are absent (e.g. Gmail)', () => {
+    const messages: ThreadableMessage[] = [
+      { id: 'a', messageId: 'a@h', inReplyTo: null, references: null, subject: 'T', date: 3 },
+      { id: 'b', messageId: 'b@h', inReplyTo: null, references: null, subject: 'T', date: 1 },
+      { id: 'c', messageId: 'c@h', inReplyTo: null, references: null, subject: 'T', date: 2 },
+    ];
+    const tree = buildReplyTree(messages);
+    // All roots, no nesting, sorted ascending by date.
+    expect(flatten(tree)).toEqual(['b@0', 'c@0', 'a@0']);
+  });
+
+  it('promotes real descendants when a referenced ancestor is missing from the set', () => {
+    // "b" replies to a message-id we never fetched; b should become a root,
+    // and c (reply to b) nests under it.
+    const messages: ThreadableMessage[] = [
+      { id: 'b', messageId: 'b@h', inReplyTo: 'missing@h', references: 'missing@h', subject: 'Re: T', date: 2 },
+      { id: 'c', messageId: 'c@h', inReplyTo: 'b@h', references: 'missing@h b@h', subject: 'Re: T', date: 3 },
+    ];
+    const tree = buildReplyTree(messages);
+    expect(flatten(tree)).toEqual(['b@0', 'c@1']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// dbMessageToThreadable
+// ---------------------------------------------------------------------------
+
+describe('dbMessageToThreadable', () => {
+  it('maps header columns onto the threadable shape', () => {
+    const t = dbMessageToThreadable({
+      id: 'local-1',
+      message_id_header: '<m1@host>',
+      in_reply_to_header: '<parent@host>',
+      references_header: '<root@host> <parent@host>',
+      subject: 'Re: Hi',
+      date: 1234,
+    });
+    expect(t).toEqual({
+      id: 'local-1',
+      messageId: '<m1@host>',
+      inReplyTo: '<parent@host>',
+      references: '<root@host> <parent@host>',
+      subject: 'Re: Hi',
+      date: 1234,
+    });
+  });
+
+  it('falls back to the local id when the Message-ID header is missing', () => {
+    const t = dbMessageToThreadable({
+      id: 'local-2',
+      message_id_header: null,
+      in_reply_to_header: null,
+      references_header: null,
+      subject: null,
+      date: 1,
+    });
+    expect(t.messageId).toBe('local-2');
   });
 });

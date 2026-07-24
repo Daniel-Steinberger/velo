@@ -18,7 +18,8 @@ import { useLabelStore } from "@/stores/labelStore";
 import { useSmartFolderStore } from "@/stores/smartFolderStore";
 import { useContextMenuStore } from "@/stores/contextMenuStore";
 import { useComposerStore } from "@/stores/composerStore";
-import { getMessagesForThread } from "@/services/db/messages";
+import { getMessagesForThread, type DbMessage } from "@/services/db/messages";
+import { ThreadMessageList } from "../email/ThreadMessageList";
 import { getSmartFolderSearchQuery, mapSmartFolderRows, type SmartFolderRow } from "@/services/search/smartFolderQuery";
 import { getDb } from "@/services/db/connection";
 import { Archive, Trash2, X, Ban, Filter, ChevronRight, Package, FolderSearch } from "lucide-react";
@@ -68,6 +69,7 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const activeSmartFolder = smartFolderId ? smartFolders.find((f) => f.id === smartFolderId) ?? null : null;
 
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
+  const threadViewMode = useUIStore((s) => s.threadViewMode);
   const routerCategory = useActiveCategory();
 
   // In split mode, use the router's category; in unified mode, always use "All"
@@ -85,6 +87,9 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
   const [bundleRules, setBundleRules] = useState<DbBundleRule[]>([]);
   const [heldThreadIds, setHeldThreadIds] = useState<Set<string>>(() => new Set());
   const [expandedBundles, setExpandedBundles] = useState<Set<string>>(() => new Set());
+  // Inline thread expansion (stacked/tree view modes)
+  const [expandedThreads, setExpandedThreads] = useState<Set<string>>(() => new Set());
+  const [threadMessages, setThreadMessages] = useState<Map<string, DbMessage[]>>(() => new Map());
   const [bundleSummaries, setBundleSummaries] = useState<Map<string, { count: number; latestSubject: string | null; latestSender: string | null }>>(() => new Map());
 
   const openMenu = useContextMenuStore((s) => s.openMenu);
@@ -149,6 +154,25 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
       navigateToThread(thread.id);
     }
   }, [activeLabel, handleDraftClick]);
+
+  const toggleThreadExpansion = useCallback(async (threadId: string) => {
+    const isExpanding = !expandedThreads.has(threadId);
+    setExpandedThreads((prev) => {
+      const next = new Set(prev);
+      if (next.has(threadId)) next.delete(threadId);
+      else next.add(threadId);
+      return next;
+    });
+    // Lazily load this thread's messages on first expand, then cache them.
+    if (isExpanding && activeAccountId && !threadMessages.has(threadId)) {
+      try {
+        const msgs = await getMessagesForThread(activeAccountId, threadId);
+        setThreadMessages((prev) => new Map(prev).set(threadId, msgs));
+      } catch (err) {
+        console.error("Failed to load thread messages:", err);
+      }
+    }
+  }, [expandedThreads, threadMessages, activeAccountId]);
 
   const handleBulkDelete = async () => {
     if (!activeAccountId || multiSelectCount === 0) return;
@@ -671,15 +695,51 @@ export function EmailList({ width, listRef }: { width?: number; listRef?: React.
                       Other emails
                     </div>
                   )}
-                  <ThreadCard
-                    thread={thread}
-                    isSelected={thread.id === selectedThreadId}
-                    onClick={handleThreadClick}
-                    onContextMenu={handleThreadContextMenu}
-                    category={categoryMap.get(thread.id)}
-                    showCategoryBadge={activeLabel === "inbox" && activeCategory === "All"}
-                    hasFollowUp={followUpThreadIds.has(thread.id)}
-                  />
+                  {(() => {
+                    const canExpand = threadViewMode !== "simple";
+                    const showTwisty = canExpand && thread.messageCount > 1;
+                    const isExpanded = expandedThreads.has(thread.id);
+                    const card = (
+                      <ThreadCard
+                        thread={thread}
+                        isSelected={thread.id === selectedThreadId}
+                        onClick={handleThreadClick}
+                        onContextMenu={handleThreadContextMenu}
+                        category={categoryMap.get(thread.id)}
+                        showCategoryBadge={activeLabel === "inbox" && activeCategory === "All"}
+                        hasFollowUp={followUpThreadIds.has(thread.id)}
+                      />
+                    );
+                    if (!canExpand) return card;
+                    return (
+                      <div className="relative pl-5">
+                        {showTwisty && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleThreadExpansion(thread.id);
+                            }}
+                            aria-label={isExpanded ? "Collapse conversation" : "Expand conversation"}
+                            aria-expanded={isExpanded}
+                            className="absolute left-0 top-2.5 z-10 p-1 rounded hover:bg-bg-hover text-text-tertiary"
+                          >
+                            <ChevronRight
+                              size={14}
+                              className={`transition-transform ${isExpanded ? "rotate-90" : ""}`}
+                            />
+                          </button>
+                        )}
+                        {card}
+                        {showTwisty && isExpanded && (
+                          <ThreadMessageList
+                            messages={threadMessages.get(thread.id) ?? []}
+                            mode={threadViewMode === "tree" ? "tree" : "stacked"}
+                            onOpen={() => navigateToThread(thread.id)}
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

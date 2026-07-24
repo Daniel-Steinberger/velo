@@ -21,6 +21,15 @@ export interface ThreadGroup {
 }
 
 /**
+ * A node in a reply tree: one real message plus the messages that replied to
+ * it, recursively. Used to render a Thunderbird-style indented conversation.
+ */
+export interface ReplyTreeNode {
+  message: ThreadableMessage;
+  children: ReplyTreeNode[];
+}
+
+/**
  * Internal container used during threading. Each container wraps a message
  * (or is a phantom placeholder for a referenced but unseen Message-ID)
  * and tracks parent-child relationships.
@@ -310,6 +319,110 @@ export function buildThreads(messages: ThreadableMessage[]): ThreadGroup[] {
   }
 
   return threadGroups;
+}
+
+/**
+ * Build a reply tree for the messages of a SINGLE already-grouped thread.
+ *
+ * Unlike buildThreads (which flattens everything into a list of message ids),
+ * this keeps the parent/child structure so a conversation can be rendered
+ * indented, with each reply nested under the message it answered.
+ *
+ * Linking is driven purely by the References / In-Reply-To chain (the same
+ * Step 2 logic buildThreads uses). The subject-based merge heuristic is
+ * intentionally NOT applied here: when reply headers are absent (e.g. Gmail
+ * API accounts never populate them) every message ends up parentless and is
+ * returned as a top-level node, which yields the desired flat fallback.
+ *
+ * Phantom containers (referenced ancestor Message-IDs that are not part of
+ * the given message set) are dropped and their real descendants promoted to
+ * the phantom's level, so the returned tree contains only real messages.
+ * Siblings at every level are sorted by date ascending (oldest first).
+ */
+export function buildReplyTree(messages: ThreadableMessage[]): ReplyTreeNode[] {
+  if (messages.length === 0) return [];
+
+  const idTable = new Map<string, Container>();
+
+  function getOrCreateContainer(messageId: string): Container {
+    let container = idTable.get(messageId);
+    if (!container) {
+      container = createContainer(messageId);
+      idTable.set(messageId, container);
+    }
+    return container;
+  }
+
+  // Link each message to its parent via the References + In-Reply-To chain.
+  for (const msg of messages) {
+    const container = getOrCreateContainer(msg.messageId);
+    container.message = msg;
+
+    const refIds = parseReferences(msg.references);
+    if (msg.inReplyTo) {
+      for (const id of parseReferences(msg.inReplyTo)) {
+        if (!refIds.includes(id)) refIds.push(id);
+      }
+    }
+
+    let prevContainer: Container | null = null;
+    for (const refId of refIds) {
+      const refContainer = getOrCreateContainer(refId);
+      if (prevContainer !== null && refContainer.parent === null) {
+        linkParentChild(prevContainer, refContainer);
+      }
+      prevContainer = refContainer;
+    }
+
+    if (prevContainer !== null && prevContainer !== container) {
+      linkParentChild(prevContainer, container);
+    }
+  }
+
+  const roots: Container[] = [];
+  for (const container of idTable.values()) {
+    if (container.parent === null) roots.push(container);
+  }
+
+  // Convert a container subtree into real-message nodes, promoting the
+  // children of phantom (message-less) containers up to their own level.
+  function toNodes(container: Container): ReplyTreeNode[] {
+    const childNodes = container.children
+      .flatMap(toNodes)
+      .sort((a, b) => a.message.date - b.message.date);
+
+    if (container.message) {
+      return [{ message: container.message, children: childNodes }];
+    }
+    return childNodes;
+  }
+
+  return roots
+    .flatMap(toNodes)
+    .sort((a, b) => a.message.date - b.message.date);
+}
+
+/**
+ * Map a stored DB message row onto the ThreadableMessage shape used by the
+ * threading algorithms. Falls back to the local id when the RFC Message-ID
+ * header is missing so the message still participates as its own node.
+ */
+export function dbMessageToThreadable(m: {
+  id: string;
+  message_id_header: string | null;
+  in_reply_to_header: string | null;
+  references_header: string | null;
+  subject: string | null;
+  date: number;
+}): ThreadableMessage {
+  return {
+    id: m.id,
+    messageId: m.message_id_header ?? m.id,
+    inReplyTo: m.in_reply_to_header,
+    references: m.references_header,
+    subject: m.subject,
+    date: m.date,
+  };
 }
 
 /**

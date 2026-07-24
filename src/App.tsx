@@ -271,6 +271,16 @@ export default function App() {
           ui.setInboxViewMode(savedViewMode);
         }
 
+        // Restore thread view mode
+        const savedThreadViewMode = await getSetting("thread_view_mode");
+        if (
+          savedThreadViewMode === "simple" ||
+          savedThreadViewMode === "stacked" ||
+          savedThreadViewMode === "tree"
+        ) {
+          ui.setThreadViewMode(savedThreadViewMode);
+        }
+
         // Restore reduce motion preference
         const savedReduceMotion = await getSetting("reduce_motion");
         if (savedReduceMotion === "true") {

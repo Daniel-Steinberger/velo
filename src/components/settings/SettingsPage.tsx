@@ -94,6 +94,8 @@ export function SettingsPage() {
   const setSendAndArchive = useUIStore((s) => s.setSendAndArchive);
   const inboxViewMode = useUIStore((s) => s.inboxViewMode);
   const setInboxViewMode = useUIStore((s) => s.setInboxViewMode);
+  const threadViewMode = useUIStore((s) => s.threadViewMode);
+  const setThreadViewMode = useUIStore((s) => s.setThreadViewMode);
   const reduceMotion = useUIStore((s) => s.reduceMotion);
   const setReduceMotion = useUIStore((s) => s.setReduceMotion);
   const accounts = useAccountStore((s) => s.accounts);
@@ -503,6 +505,22 @@ export function SettingsPage() {
                       >
                         <option value="unified">Unified</option>
                         <option value="split">Split (Categories)</option>
+                      </select>
+                    </SettingRow>
+                    <SettingRow
+                      label="Thread view mode"
+                      description="How conversations expand in the list. Stacked shows a flat history (inspired by Outlook); Tree indents each reply under the message it answered (inspired by Thunderbird)."
+                    >
+                      <select
+                        value={threadViewMode}
+                        onChange={(e) => {
+                          setThreadViewMode(e.target.value as "simple" | "stacked" | "tree");
+                        }}
+                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                      >
+                        <option value="simple">Simple</option>
+                        <option value="stacked">Stacked</option>
+                        <option value="tree">Tree</option>
                       </select>
                     </SettingRow>
                     <ToggleRow
@@ -2158,14 +2176,21 @@ function Section({
 
 function SettingRow({
   label,
+  description,
   children,
 }: {
   label: string;
+  description?: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between">
-      <label className="text-sm text-text-secondary">{label}</label>
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0">
+        <label className="text-sm text-text-secondary">{label}</label>
+        {description && (
+          <p className="text-xs text-text-tertiary mt-0.5">{description}</p>
+        )}
+      </div>
       {children}
     </div>
   );

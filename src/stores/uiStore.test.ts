@@ -198,6 +198,23 @@ describe("uiStore", () => {
     expect(useUIStore.getState().inboxViewMode).toBe("unified");
   });
 
+  it("threadViewMode should default to simple", () => {
+    expect(useUIStore.getState().threadViewMode).toBe("simple");
+  });
+
+  it("setThreadViewMode should persist to DB and update state", () => {
+    useUIStore.getState().setThreadViewMode("stacked");
+    expect(setSetting).toHaveBeenCalledWith("thread_view_mode", "stacked");
+    expect(useUIStore.getState().threadViewMode).toBe("stacked");
+
+    useUIStore.getState().setThreadViewMode("tree");
+    expect(setSetting).toHaveBeenCalledWith("thread_view_mode", "tree");
+    expect(useUIStore.getState().threadViewMode).toBe("tree");
+
+    useUIStore.getState().setThreadViewMode("simple");
+    expect(useUIStore.getState().threadViewMode).toBe("simple");
+  });
+
   it("reduceMotion should default to false", () => {
     expect(useUIStore.getState().reduceMotion).toBe(false);
   });
