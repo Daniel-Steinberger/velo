@@ -859,7 +859,20 @@ export async function imapInitialSync(
  * Perform delta sync for an IMAP account.
  * Fetches only new messages since the last sync using stored UID state.
  */
-export async function imapDeltaSync(accountId: string, daysBack = 365): Promise<SyncResult> {
+export interface ImapDeltaSyncOptions {
+  /**
+   * Only check the inbox instead of every folder. New mail arrives in the
+   * inbox, so the caller can poll it often and sweep the remaining folders on
+   * a slower schedule.
+   */
+  inboxOnly?: boolean;
+}
+
+export async function imapDeltaSync(
+  accountId: string,
+  daysBack = 365,
+  options: ImapDeltaSyncOptions = {},
+): Promise<SyncResult> {
   const account = await getAccount(accountId);
   if (!account) {
     throw new Error(`Account ${accountId} not found`);
@@ -872,8 +885,14 @@ export async function imapDeltaSync(accountId: string, daysBack = 365): Promise<
 
   // Also check for any new folders
   const allFolders = await imapListFolders(config);
-  const syncableFolders = getSyncableFolders(allFolders);
-  await syncFoldersToLabels(accountId, syncableFolders);
+  const allSyncableFolders = getSyncableFolders(allFolders);
+  // Keep the folder-to-label mapping complete even on inbox-only runs, so
+  // folders stay visible in the sidebar between full sweeps.
+  await syncFoldersToLabels(accountId, allSyncableFolders);
+
+  const syncableFolders = options.inboxOnly
+    ? allSyncableFolders.filter((f) => mapFolderToLabel(f).labelId === "INBOX")
+    : allSyncableFolders;
 
   const syncStateMap = new Map(syncStates.map((s) => [s.folder_path, s]));
 

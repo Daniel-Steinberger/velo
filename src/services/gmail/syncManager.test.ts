@@ -53,7 +53,10 @@ import {
   stopBackgroundSync,
   triggerSync,
   onSyncStatus,
+  _resetSyncScopeState,
 } from "./syncManager";
+import { getSetting } from "../db/settings";
+import { imapDeltaSync } from "../imap/imapSync";
 import { getAccount } from "../db/accounts";
 import { getGmailClient } from "./tokenManager";
 import { initialSync, deltaSync } from "./sync";
@@ -297,5 +300,132 @@ describe("syncManager", () => {
       expect(errors).toHaveLength(1);
       expect(errors[0]).toBe("Unknown error");
     });
+  });
+});
+
+describe("split sync intervals", () => {
+  const mockGetAccount = vi.mocked(getAccount);
+  const mockGetSetting = vi.mocked(getSetting);
+  const mockImapDeltaSync = vi.mocked(imapDeltaSync);
+
+  /** Answer each interval setting independently. */
+  function withIntervals(inboxSeconds: string, folderSeconds: string) {
+    mockGetSetting.mockImplementation(async (key: string) => {
+      if (key === "sync_interval_seconds") return inboxSeconds;
+      if (key === "folder_sync_interval_seconds") return folderSeconds;
+      if (key === "sync_period_days") return "365";
+      return null;
+    });
+  }
+
+  function makeImapAccount(id: string) {
+    return {
+      ...makeGmailAccount(id, "1"),
+      provider: "imap" as const,
+      imap_host: "imap.example.com",
+      imap_port: 993,
+      imap_security: "ssl",
+      smtp_host: "smtp.example.com",
+      smtp_port: 465,
+      smtp_security: "ssl",
+      auth_method: "password",
+      imap_password: "pw",
+    };
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stopBackgroundSync();
+    _resetSyncScopeState();
+    vi.useFakeTimers();
+    mockGetAccount.mockResolvedValue(makeImapAccount("imap-1") as never);
+    mockImapDeltaSync.mockResolvedValue({ messages: [], threads: [] } as never);
+  });
+
+  afterEach(() => {
+    stopBackgroundSync();
+    vi.useRealTimers();
+    mockGetSetting.mockReset();
+    mockGetSetting.mockResolvedValue("365");
+  });
+
+  it("sweeps every folder on the first run, then only the inbox until the folder interval is due", async () => {
+    withIntervals("60", "900");
+
+    startBackgroundSync(["imap-1"]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mockImapDeltaSync).toHaveBeenCalledTimes(1);
+    expect(mockImapDeltaSync.mock.calls[0]![2]).toEqual({ inboxOnly: false });
+
+    // Next tick: the folder interval has not elapsed yet
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mockImapDeltaSync).toHaveBeenCalledTimes(2);
+    expect(mockImapDeltaSync.mock.calls[1]![2]).toEqual({ inboxOnly: true });
+  });
+
+  it("sweeps every folder again once the folder interval has elapsed", async () => {
+    withIntervals("60", "300");
+
+    startBackgroundSync(["imap-1"]);
+    await vi.advanceTimersByTimeAsync(0);
+
+    // Four inbox-only ticks, then the fifth is due for a full sweep
+    await vi.advanceTimersByTimeAsync(60_000 * 5);
+
+    const scopes = mockImapDeltaSync.mock.calls.map((c) => c[2]?.inboxOnly);
+    expect(scopes[0]).toBe(false);
+    expect(scopes.slice(1, 5)).toEqual([true, true, true, true]);
+    expect(scopes[5]).toBe(false);
+  });
+
+  it("covers every folder on each tick when the folder interval is not longer than the inbox interval", async () => {
+    withIntervals("60", "60");
+
+    startBackgroundSync(["imap-1"]);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000 * 2);
+
+    const scopes = mockImapDeltaSync.mock.calls.map((c) => c[2]?.inboxOnly);
+    expect(scopes.every((s) => s === false)).toBe(true);
+    expect(scopes.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("uses the configured inbox interval as the tick rate", async () => {
+    withIntervals("300", "900");
+
+    startBackgroundSync(["imap-1"], true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mockImapDeltaSync).not.toHaveBeenCalled();
+
+    // Nothing at the old 60s default
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mockImapDeltaSync).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(240_000);
+    expect(mockImapDeltaSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("never narrows a sync the user asked for", async () => {
+    withIntervals("60", "900");
+
+    startBackgroundSync(["imap-1"]);
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(mockImapDeltaSync.mock.calls[1]![2]).toEqual({ inboxOnly: true });
+
+    await triggerSync(["imap-1"]);
+    const lastCall = mockImapDeltaSync.mock.calls.at(-1)!;
+    expect(lastCall[2]).toEqual({ inboxOnly: false });
+  });
+
+  it("stopBackgroundSync prevents a timer that was still being scheduled", async () => {
+    withIntervals("60", "900");
+
+    startBackgroundSync(["imap-1"], true);
+    stopBackgroundSync();
+    await vi.advanceTimersByTimeAsync(60_000 * 3);
+
+    expect(mockImapDeltaSync).not.toHaveBeenCalled();
   });
 });

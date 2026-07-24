@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Mail,
+  Timer,
   PenLine,
   Search,
   Tag,
@@ -132,13 +133,28 @@ export const HELP_CATEGORIES: HelpCategory[] = [
         title: "Initial sync",
         summary: "First sync downloads your email history.",
         description:
-          "When you add a new account, the app performs an initial sync that downloads your last year of email (configurable). This builds a local database for fast offline search and browsing. Depending on your inbox size, this can take a few minutes. You can use the app normally while the sync runs in the background — read, compose, and send without waiting. After the initial sync, the app switches to delta sync (every 60 seconds) to fetch only new changes. Gmail uses the History API for delta sync; IMAP uses UID-based tracking.",
+          "When you add a new account, the app performs an initial sync that downloads your last year of email (configurable). This builds a local database for fast offline search and browsing. Depending on your inbox size, this can take a few minutes. You can use the app normally while the sync runs in the background — read, compose, and send without waiting. After the initial sync, the app switches to delta sync (every 60 seconds by default, configurable) to fetch only new changes. Gmail uses the History API for delta sync; IMAP uses UID-based tracking.",
         tips: [
           { text: "Change the sync period (30 days to 1 year) in Settings > Accounts." },
           { text: "The app is fully usable during the initial sync." },
-          { text: "Delta sync runs every 60 seconds after the first sync completes." },
+          { text: "Delta sync runs every 60 seconds after the first sync completes, adjustable in Settings > Accounts." },
           { text: "Gmail: if sync history expires (~30 days offline), the app auto-falls back to a full sync." },
           { text: "IMAP: if folder UIDVALIDITY changes, the app resyncs that folder automatically." },
+        ],
+        relatedSettingsTab: "accounts",
+      },
+      {
+        id: "sync-frequency",
+        icon: Timer,
+        title: "Sync frequency",
+        summary: "Check the inbox often, other folders less often.",
+        description:
+          "New mail arrives in the inbox, so the app can check it frequently while looking at your other folders on a slower schedule. Set both intervals under Settings > Accounts > Sync Frequency: the inbox defaults to every minute, the remaining folders to every 15 minutes. On accounts with many folders this cuts a lot of pointless work. Manual syncs and the tray's \"Check for Mail\" always cover every folder.",
+        tips: [
+          { text: "Set both intervals in Settings > Accounts > Sync Frequency." },
+          { text: "Pick \"Every inbox check\" for the folders to get the old behaviour back." },
+          { text: "Applies to IMAP accounts. Gmail reports mailbox-wide changes in one request, so it always covers everything." },
+          { text: "Press F5 or use the tray menu for a full check right now." },
         ],
         relatedSettingsTab: "accounts",
       },

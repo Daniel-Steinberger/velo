@@ -72,14 +72,15 @@ import {
   createMockImapFolderStatus,
   createMockImapFetchResult,
 } from "@/test/mocks";
-import { imapListFolders, imapSearchFolder, imapFetchMessages } from "./tauriCommands";
+import { imapListFolders, imapSearchFolder, imapFetchMessages, imapDeltaCheck } from "./tauriCommands";
 import { getAccount } from "../db/accounts";
 import { withTransaction } from "../db/connection";
 import { upsertMessage, updateMessageThreadIds } from "../db/messages";
 import { upsertThread, deleteThread } from "../db/threads";
 import { upsertAttachment } from "../db/attachments";
 import { getPendingOpsForResource } from "../db/pendingOperations";
-import { upsertFolderSyncState } from "../db/folderSyncState";
+import { imapDeltaSync } from "./imapSync";
+import { upsertFolderSyncState, getAllFolderSyncStates } from "../db/folderSyncState";
 
 describe("imapMessageToParsedMessage", () => {
   it("converts basic IMAP message to ParsedMessage format", () => {
@@ -796,5 +797,56 @@ describe("imapInitialSync — placeholder cleanup", () => {
     // Threading should merge the two messages into one thread,
     // so at least one placeholder thread (the one not chosen as thread ID) should be deleted
     expect(mockDeleteThread).toHaveBeenCalled();
+  });
+});
+
+describe("imapDeltaSync inbox-only mode", () => {
+  const mockGetAccount = vi.mocked(getAccount);
+  const mockImapListFolders = vi.mocked(imapListFolders);
+  const mockImapDeltaCheck = vi.mocked(imapDeltaCheck);
+  const mockGetAllFolderSyncStates = vi.mocked(getAllFolderSyncStates);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetAccount.mockResolvedValue(createMockImapAccount({ id: "acc-1" }));
+    mockImapListFolders.mockResolvedValue([
+      createMockImapFolder({ path: "INBOX", raw_path: "INBOX" }),
+      createMockImapFolder({ path: "Archive", raw_path: "Archive" }),
+    ]);
+    // Both folders are already known, so they go through the batch delta check
+    mockGetAllFolderSyncStates.mockResolvedValue([
+      { account_id: "acc-1", folder_path: "INBOX", uidvalidity: 1, last_uid: 10, modseq: null, last_sync_at: 0 },
+      { account_id: "acc-1", folder_path: "Archive", uidvalidity: 1, last_uid: 20, modseq: null, last_sync_at: 0 },
+    ] as never);
+    mockImapDeltaCheck.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    mockImapListFolders.mockReset();
+    mockImapDeltaCheck.mockReset();
+    mockGetAllFolderSyncStates.mockReset();
+  });
+
+  it("checks every known folder by default", async () => {
+    await imapDeltaSync("acc-1");
+
+    const requested = mockImapDeltaCheck.mock.calls[0]![1].map((r) => r.folder);
+    expect(requested).toEqual(["INBOX", "Archive"]);
+  });
+
+  it("checks only the inbox when inboxOnly is set", async () => {
+    await imapDeltaSync("acc-1", 365, { inboxOnly: true });
+
+    const requested = mockImapDeltaCheck.mock.calls[0]![1].map((r) => r.folder);
+    expect(requested).toEqual(["INBOX"]);
+  });
+
+  it("still refreshes the folder-to-label mapping in inbox-only mode", async () => {
+    const { syncFoldersToLabels } = await import("./folderMapper");
+    await imapDeltaSync("acc-1", 365, { inboxOnly: true });
+
+    // Both folders stay mapped, so the sidebar does not lose entries between sweeps
+    const mapped = vi.mocked(syncFoldersToLabels).mock.calls[0]![1] as { raw_path: string }[];
+    expect(mapped.map((f) => f.raw_path)).toEqual(["INBOX", "Archive"]);
   });
 });

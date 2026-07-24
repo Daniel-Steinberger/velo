@@ -11,7 +11,59 @@ import { hasCalendarSupport, getCalendarProvider } from "../calendar/providerFac
 import { getVisibleCalendars, upsertCalendar, updateCalendarSyncToken } from "../db/calendars";
 import { upsertCalendarEvent, deleteEventByRemoteId } from "../db/calendarEvents";
 
-const SYNC_INTERVAL_MS = 60_000; // 60 seconds — delta syncs are lightweight (single API call when idle)
+/** Default seconds between inbox checks. */
+const DEFAULT_INBOX_INTERVAL_S = 60;
+/**
+ * Default seconds between full sweeps over every folder. New mail lands in the
+ * inbox, so the other folders only need checking often enough to pick up
+ * changes made elsewhere (another client filing mail, sent copies appearing).
+ * Only IMAP accounts can narrow a sync to the inbox: the Gmail History API
+ * reports changes across the whole mailbox in one call, so Gmail accounts
+ * always sweep everything.
+ */
+const DEFAULT_FOLDER_INTERVAL_S = 900;
+
+/** Which folders a sync run should look at. */
+export type SyncScope = "inbox" | "all";
+
+/** Last time each account had a full sweep, keyed by account ID. */
+const lastFullSyncAt = new Map<string, number>();
+
+async function readIntervalSetting(key: string, fallbackSeconds: number): Promise<number> {
+  const raw = await getSetting(key);
+  const parsed = parseInt(raw ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallbackSeconds;
+}
+
+export async function getInboxSyncIntervalSeconds(): Promise<number> {
+  return readIntervalSetting("sync_interval_seconds", DEFAULT_INBOX_INTERVAL_S);
+}
+
+export async function getFolderSyncIntervalSeconds(): Promise<number> {
+  return readIntervalSetting("folder_sync_interval_seconds", DEFAULT_FOLDER_INTERVAL_S);
+}
+
+/**
+ * Decide whether this tick should sweep every folder or just the inbox.
+ * The first run for an account is always a full sweep.
+ */
+async function resolveScope(accountId: string): Promise<SyncScope> {
+  const folderIntervalMs = (await getFolderSyncIntervalSeconds()) * 1000;
+  const inboxIntervalMs = (await getInboxSyncIntervalSeconds()) * 1000;
+
+  // A folder interval at or below the inbox interval means the user wants
+  // every run to cover everything.
+  if (folderIntervalMs <= inboxIntervalMs) return "all";
+
+  const last = lastFullSyncAt.get(accountId);
+  if (last === undefined || Date.now() - last >= folderIntervalMs) return "all";
+  return "inbox";
+}
+
+/** Exposed for tests: forget when accounts last had a full sweep. */
+export function _resetSyncScopeState(): void {
+  lastFullSyncAt.clear();
+}
 
 /** Map IMAP sync phases to the SyncProgress phases the UI understands. */
 function mapImapPhase(phase: string): "labels" | "threads" | "messages" | "done" {
@@ -23,6 +75,13 @@ function mapImapPhase(phase: string): "labels" | "threads" | "messages" | "done"
 }
 
 let syncTimer: ReturnType<typeof setInterval> | null = null;
+/**
+ * Guards against a stop/restart landing between reading the interval setting
+ * and installing the timer, which would otherwise leave a stray timer running.
+ */
+let syncTimerGeneration = 0;
+/** Accounts the background timer is currently covering, for restarts. */
+let backgroundAccountIds: string[] = [];
 let syncPromise: Promise<void> | null = null;
 let pendingAccountIds: string[] | null = null;
 
@@ -82,7 +141,7 @@ async function syncGmailAccount(accountId: string): Promise<void> {
 /**
  * Run a sync for a single IMAP account (initial or delta).
  */
-async function syncImapAccount(accountId: string): Promise<void> {
+async function syncImapAccount(accountId: string, scope: SyncScope = "all"): Promise<void> {
   const account = await getAccount(accountId);
 
   if (!account) {
@@ -99,7 +158,9 @@ async function syncImapAccount(accountId: string): Promise<void> {
 
   if (account.history_id) {
     // Delta sync — IMAP uses folder-level UID tracking
-    const result = await imapDeltaSync(accountId, syncDays);
+    const result = await imapDeltaSync(accountId, syncDays, {
+      inboxOnly: scope === "inbox",
+    });
 
     // Recovery: if delta sync found nothing new but the DB has no threads,
     // the previous initial sync likely failed or stored data incorrectly.
@@ -209,7 +270,7 @@ async function syncCalendarForAccount(accountId: string): Promise<void> {
  * Run a sync for a single account (initial or delta).
  * Routes to Gmail or IMAP sync based on account provider.
  */
-async function syncAccountInternal(accountId: string): Promise<void> {
+async function syncAccountInternal(accountId: string, scope: SyncScope = "all"): Promise<void> {
   try {
     const account = await getAccount(accountId);
 
@@ -229,7 +290,7 @@ async function syncAccountInternal(accountId: string): Promise<void> {
     }
 
     if (account.provider === "imap") {
-      await syncImapAccount(accountId);
+      await syncImapAccount(accountId, scope);
     } else {
       await syncGmailAccount(accountId);
     }
@@ -250,7 +311,7 @@ async function syncAccountInternal(accountId: string): Promise<void> {
   }
 }
 
-async function runSync(accountIds: string[]): Promise<void> {
+async function runSync(accountIds: string[], scope?: SyncScope): Promise<void> {
   if (syncPromise) {
     // Queue these accounts, merging with any already-pending IDs
     const existing = new Set(pendingAccountIds ?? []);
@@ -262,7 +323,11 @@ async function runSync(accountIds: string[]): Promise<void> {
   syncPromise = (async () => {
     try {
       for (const id of accountIds) {
-        await syncAccountInternal(id);
+        // Without an explicit scope (background ticks) each account decides for
+        // itself, since accounts can be added at different times.
+        const effectiveScope = scope ?? (await resolveScope(id));
+        await syncAccountInternal(id, effectiveScope);
+        if (effectiveScope === "all") lastFullSyncAt.set(id, Date.now());
       }
     } finally {
       syncPromise = null;
@@ -283,7 +348,7 @@ async function runSync(accountIds: string[]): Promise<void> {
  * Run sync for a single account, queuing if already running.
  */
 export async function syncAccount(accountId: string): Promise<void> {
-  return runSync([accountId]);
+  return runSync([accountId], "all");
 }
 
 /**
@@ -295,21 +360,31 @@ export async function syncAccount(accountId: string): Promise<void> {
 export function startBackgroundSync(accountIds: string[], skipImmediateSync = false): void {
   stopBackgroundSync();
 
+  const generation = ++syncTimerGeneration;
+  backgroundAccountIds = accountIds;
+
   if (!skipImmediateSync) {
     // Immediate sync
     runSync(accountIds);
   }
 
-  // Periodic sync
-  syncTimer = setInterval(() => {
-    runSync(accountIds);
-  }, SYNC_INTERVAL_MS);
+  // The tick interval is the inbox interval; full folder sweeps happen on
+  // whichever ticks are due, decided per account in resolveScope().
+  void (async () => {
+    const intervalMs = (await getInboxSyncIntervalSeconds()) * 1000;
+    if (generation !== syncTimerGeneration) return;
+    syncTimer = setInterval(() => {
+      runSync(accountIds);
+    }, intervalMs);
+  })();
 }
 
 /**
  * Stop the background sync timer.
  */
 export function stopBackgroundSync(): void {
+  syncTimerGeneration++;
+  backgroundAccountIds = [];
   if (syncTimer) {
     clearInterval(syncTimer);
     syncTimer = null;
@@ -317,11 +392,22 @@ export function stopBackgroundSync(): void {
 }
 
 /**
+ * Re-arm the background timer with the current interval setting, keeping the
+ * same accounts. Called when the user changes the sync frequency so it takes
+ * effect without restarting the app. No-op when background sync is not running.
+ */
+export function restartBackgroundSync(): void {
+  if (backgroundAccountIds.length === 0) return;
+  startBackgroundSync([...backgroundAccountIds], true);
+}
+
+/**
  * Trigger an immediate sync for all provided accounts.
  * Waits for completion even if a background sync is in progress.
  */
 export async function triggerSync(accountIds: string[]): Promise<void> {
-  await runSync(accountIds);
+  // A sync the user asked for should not skip folders.
+  await runSync(accountIds, "all");
 }
 
 /**

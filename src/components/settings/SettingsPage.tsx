@@ -108,6 +108,8 @@ export function SettingsPage() {
   const [apiSettingsSaved, setApiSettingsSaved] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncPeriodDays, setSyncPeriodDays] = useState("365");
+  const [inboxIntervalSeconds, setInboxIntervalSeconds] = useState("60");
+  const [folderIntervalSeconds, setFolderIntervalSeconds] = useState("900");
   const [blockRemoteImages, setBlockRemoteImages] = useState(true);
   const [phishingDetectionEnabled, setPhishingDetectionEnabled] = useState(true);
   const [phishingSensitivity, setPhishingSensitivity] = useState<"low" | "default" | "high">("default");
@@ -163,6 +165,10 @@ export function SettingsPage() {
       if (phishingSens === "low" || phishingSens === "high") setPhishingSensitivity(phishingSens);
       const syncDays = await getSetting("sync_period_days");
       setSyncPeriodDays(syncDays ?? "365");
+      const inboxInterval = await getSetting("sync_interval_seconds");
+      setInboxIntervalSeconds(inboxInterval ?? "60");
+      const folderInterval = await getSetting("folder_sync_interval_seconds");
+      setFolderIntervalSeconds(folderInterval ?? "900");
 
       // Load autostart state
       try {
@@ -1026,6 +1032,51 @@ export function SettingsPage() {
                     </SettingRow>
                     <p className="text-xs text-text-tertiary">
                       Changes apply on the next full resync.
+                    </p>
+                  </Section>
+
+                  <Section title="Sync Frequency">
+                    <SettingRow label="Check inbox every">
+                      <select
+                        value={inboxIntervalSeconds}
+                        onChange={async (e) => {
+                          const val = e.target.value;
+                          setInboxIntervalSeconds(val);
+                          await setSetting("sync_interval_seconds", val);
+                          const { restartBackgroundSync } = await import(
+                            "@/services/gmail/syncManager"
+                          );
+                          restartBackgroundSync();
+                        }}
+                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                      >
+                        <option value="30">30 seconds</option>
+                        <option value="60">1 minute</option>
+                        <option value="120">2 minutes</option>
+                        <option value="300">5 minutes</option>
+                      </select>
+                    </SettingRow>
+                    <SettingRow label="Check other folders every">
+                      <select
+                        value={folderIntervalSeconds}
+                        onChange={async (e) => {
+                          const val = e.target.value;
+                          setFolderIntervalSeconds(val);
+                          await setSetting("folder_sync_interval_seconds", val);
+                        }}
+                        className="w-48 bg-bg-tertiary text-text-primary text-sm px-3 py-1.5 rounded-md border border-border-primary focus:border-accent outline-none"
+                      >
+                        <option value="60">Every inbox check</option>
+                        <option value="300">5 minutes</option>
+                        <option value="900">15 minutes</option>
+                        <option value="1800">30 minutes</option>
+                        <option value="3600">1 hour</option>
+                      </select>
+                    </SettingRow>
+                    <p className="text-xs text-text-tertiary">
+                      New mail arrives in the inbox, so the other folders can be checked
+                      less often. Applies to IMAP accounts; Gmail reports changes for the
+                      whole mailbox in one request and always covers everything.
                     </p>
                   </Section>
 
