@@ -4,7 +4,12 @@ import { RouterProvider } from "@tanstack/react-router";
 import { router } from "./router";
 import ThreadWindow from "./ThreadWindow";
 import ComposerWindow from "./ComposerWindow";
+import { installLogBridge } from "./services/logger";
 import "./styles/globals.css";
+
+// Mirror frontend console.error/warn (and uncaught errors) to the Rust logger
+// so they show up on stdout and in the log file, not only in the UI/devtools.
+installLogBridge();
 
 const params = new URLSearchParams(window.location.search);
 const isThreadWindow = params.has("thread") && params.has("account");
