@@ -108,6 +108,7 @@ export function SettingsPage() {
   const [apiSettingsSaved, setApiSettingsSaved] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncPeriodDays, setSyncPeriodDays] = useState("365");
+  const [imapPushEnabled, setImapPushEnabled] = useState(true);
   const [inboxIntervalSeconds, setInboxIntervalSeconds] = useState("60");
   const [folderIntervalSeconds, setFolderIntervalSeconds] = useState("900");
   const [blockRemoteImages, setBlockRemoteImages] = useState(true);
@@ -165,6 +166,8 @@ export function SettingsPage() {
       if (phishingSens === "low" || phishingSens === "high") setPhishingSensitivity(phishingSens);
       const syncDays = await getSetting("sync_period_days");
       setSyncPeriodDays(syncDays ?? "365");
+      const pushEnabled = await getSetting("imap_push_enabled");
+      setImapPushEnabled(pushEnabled !== "false");
       const inboxInterval = await getSetting("sync_interval_seconds");
       setInboxIntervalSeconds(inboxInterval ?? "60");
       const folderInterval = await getSetting("folder_sync_interval_seconds");
@@ -1036,6 +1039,20 @@ export function SettingsPage() {
                   </Section>
 
                   <Section title="Sync Frequency">
+                    <ToggleRow
+                      label="Push new mail (IMAP IDLE)"
+                      description="Let the server announce new mail instead of checking on a timer. Servers without IDLE fall back to the intervals below, which also stay active as a safety net."
+                      checked={imapPushEnabled}
+                      onToggle={async () => {
+                        const newVal = !imapPushEnabled;
+                        setImapPushEnabled(newVal);
+                        await setSetting("imap_push_enabled", newVal ? "true" : "false");
+                        const { applyPushSetting } = await import(
+                          "@/services/imap/idleManager"
+                        );
+                        await applyPushSetting();
+                      }}
+                    />
                     <SettingRow label="Check inbox every">
                       <select
                         value={inboxIntervalSeconds}

@@ -146,12 +146,13 @@ export const HELP_CATEGORIES: HelpCategory[] = [
       {
         id: "sync-frequency",
         icon: Timer,
-        title: "Sync frequency",
-        summary: "Check the inbox often, other folders less often.",
+        title: "Sync frequency and push",
+        summary: "Get pushed new mail, check other folders less often.",
         description:
-          "New mail arrives in the inbox, so the app can check it frequently while looking at your other folders on a slower schedule. Set both intervals under Settings > Accounts > Sync Frequency: the inbox defaults to every minute, the remaining folders to every 15 minutes. On accounts with many folders this cuts a lot of pointless work. Manual syncs and the tray's \"Check for Mail\" always cover every folder.",
+          "With push enabled (the default) the server announces new mail itself, so it shows up within seconds instead of waiting for the next check. The intervals stay active underneath as a safety net: the inbox defaults to every minute, the remaining folders to every 15 minutes, all under Settings > Accounts > Sync Frequency. Manual syncs and the tray's \"Check for Mail\" always cover every folder.",
         tips: [
-          { text: "Set both intervals in Settings > Accounts > Sync Frequency." },
+          { text: "Push and both intervals live in Settings > Accounts > Sync Frequency." },
+          { text: "Push uses IMAP IDLE. Servers without it fall back to the intervals automatically." },
           { text: "Pick \"Every inbox check\" for the folders to get the old behaviour back." },
           { text: "Applies to IMAP accounts. Gmail reports mailbox-wide changes in one request, so it always covers everything." },
           { text: "Press F5 or use the tray menu for a full check right now." },

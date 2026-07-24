@@ -61,6 +61,7 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        .manage(imap::idle::IdleTasks::default())
         // Single instance MUST be first
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -110,6 +111,8 @@ pub fn run() {
             commands::imap_sync_folder,
             commands::imap_raw_fetch_diagnostic,
             commands::imap_delta_check,
+            commands::imap_start_idle,
+            commands::imap_stop_idle,
             commands::smtp_send_email,
             commands::smtp_test_connection,
         ])

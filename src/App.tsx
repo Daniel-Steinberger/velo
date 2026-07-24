@@ -58,6 +58,10 @@ import {
   stopUpdateChecker,
 } from "./services/updateManager";
 import { fetchSendAsAliases } from "./services/gmail/sendAs";
+import {
+  startIdleWatchers,
+  stopIdleWatchers,
+} from "./services/imap/idleManager";
 import { getGmailClient } from "./services/gmail/tokenManager";
 import { invoke } from "@tauri-apps/api/core";
 import { DndProvider } from "./components/dnd/DndProvider";
@@ -123,11 +127,18 @@ export default function App() {
     const handleOnline = () => {
       setOnline(true);
       triggerQueueFlush();
+      // Held-open IDLE connections do not survive losing the network
+      startIdleWatchers().catch((err) =>
+        console.warn("Failed to restart IMAP push after reconnect:", err),
+      );
       const accounts = useAccountStore.getState().accounts;
       const activeIds = accounts.filter((a) => a.isActive).map((a) => a.id);
       if (activeIds.length > 0) triggerSync(activeIds);
     };
-    const handleOffline = () => setOnline(false);
+    const handleOffline = () => {
+      setOnline(false);
+      void stopIdleWatchers();
+    };
 
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
@@ -325,6 +336,11 @@ export default function App() {
         // Start background sync for active accounts
         if (activeIds.length > 0) {
           startBackgroundSync(activeIds);
+          // IMAP push: the server announces new mail, the interval sync above
+          // stays as a safety net for servers without IDLE and dead connections
+          startIdleWatchers().catch((err) =>
+            console.warn("Failed to start IMAP push:", err),
+          );
         }
 
         // Start snooze, scheduled send, follow-up, bundle, and queue checkers
@@ -367,6 +383,7 @@ export default function App() {
 
     return () => {
       stopBackgroundSync();
+      void stopIdleWatchers();
       stopSnoozeChecker();
       stopScheduledSendChecker();
       stopFollowUpChecker();
